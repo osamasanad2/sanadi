@@ -5,9 +5,9 @@ import Link from "next/link";
 import * as XLSX from "xlsx";
 import { Avatar, Button, DemoNotice, EmptyState, ErrorState, LoadingState, PageHeading, StatusPill, TableFrame } from "@/components/ui";
 import { Icon } from "@/components/icon";
-import { demoClients, demoInvoices, demoTasks, employeeName, type DemoClient, type DemoInvoice } from "@/data/demo";
+import { demoClients, demoInvoiceStatusCounts, demoInvoiceTotal, demoInvoices, demoTasks, employeeName, invoiceStatusOrder, type DemoClient, type DemoInvoice } from "@/data/demo";
 import { useLocale } from "@/i18n/locale-context";
-import { formatDate, formatMoney, formatNumber } from "@/i18n/format";
+import { formatDate, formatMoney, formatNumber, formatToday } from "@/i18n/format";
 import type { MessageKey } from "@/i18n/messages";
 
 export type WorkspacePage =
@@ -34,11 +34,16 @@ function clientStatusKey(status: DemoClient["status"]): MessageKey {
 }
 
 function invoiceStatusKey(status: DemoInvoice["status"]): MessageKey {
-  if (status === "cleared") return "cleared";
-  if (status === "reported") return "reported";
-  if (status === "pending") return "pending";
-  if (status === "rejected") return "rejected";
-  return "draft";
+  const keys: Record<DemoInvoice["status"], MessageKey> = {
+    draft: "draft",
+    validating: "validating",
+    pending_submission: "pendingSubmission",
+    cleared: "cleared",
+    reported: "reported",
+    rejected: "rejected",
+    failed: "failed"
+  };
+  return keys[status];
 }
 
 function invoiceKindKey(kind: DemoInvoice["kind"]): MessageKey {
@@ -50,10 +55,14 @@ function invoiceKindKey(kind: DemoInvoice["kind"]): MessageKey {
 
 function toneForInvoice(status: DemoInvoice["status"]): "success" | "warning" | "danger" | "info" | "neutral" {
   if (status === "cleared" || status === "reported") return "success";
-  if (status === "pending") return "warning";
-  if (status === "rejected") return "danger";
+  if (status === "validating" || status === "pending_submission") return "warning";
+  if (status === "rejected" || status === "failed") return "danger";
   return "neutral";
 }
+
+const acceptedInvoiceCount = demoInvoiceStatusCounts.cleared + demoInvoiceStatusCounts.reported;
+const inProgressInvoiceCount = demoInvoiceStatusCounts.validating + demoInvoiceStatusCounts.pending_submission;
+const attentionInvoiceCount = demoInvoiceStatusCounts.rejected + demoInvoiceStatusCounts.failed;
 
 function toneForClient(status: DemoClient["status"]): "success" | "warning" | "danger" | "info" | "neutral" {
   if (status === "active") return "success";
@@ -100,6 +109,13 @@ export function WorkspaceScreen({ page, entityId }: { page: WorkspacePage; entit
 
 function DashboardPage({ notify }: { notify: (message?: string) => void }) {
   const { locale, t } = useLocale();
+  const [today, setToday] = useState<Date | null>(null);
+  useEffect(() => {
+    const update = () => setToday(new Date());
+    update();
+    const timer = window.setInterval(update, 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
   // Oldest day first in DOM. In RTL the row starts at the right, so time
   // flows right-to-left; in LTR it flows left-to-right. Values sum to 842.
   const chart = [
@@ -121,7 +137,7 @@ function DashboardPage({ notify }: { notify: (message?: string) => void }) {
           <h1>{t("greeting")} <span className="greeting-sun">✳</span></h1>
           <p className="page-description">{t("dashboardIntro")}</p>
         </div>
-        <div className="welcome-date"><Icon name="calendar" size={16} /><span>{locale === "ar" ? "الأحد، 28 ديسمبر 2026" : "Sunday, 28 December 2026"}</span><span className="date-divider" /> <StatusPill label={t("demoData")} tone="info" dot={false} /></div>
+        <div className="welcome-date"><Icon name="calendar" size={16} />{today ? <time dateTime={today.toISOString()}>{formatToday(today, locale)}</time> : <span role="status">{locale === "ar" ? "جارٍ تحميل التاريخ…" : "Loading date…"}</span>}<span className="date-divider" /> <StatusPill label={t("demoData")} tone="info" dot={false} /></div>
       </div>
 
       <div className="dashboard-toolbar">
@@ -131,10 +147,26 @@ function DashboardPage({ notify }: { notify: (message?: string) => void }) {
 
       <section className="metrics-grid" aria-label={locale === "ar" ? "مؤشرات المكتب" : "Office metrics"}>
         <Metric title={t("activeClients")} value="48" change="+6.4%" trend="up" icon="building" tone="teal" caption={locale === "ar" ? "من أصل 56 منشأة" : "of 56 clients"} />
-        <Metric title={t("invoicesToday")} value="126" change="+12.8%" trend="up" icon="receipt" tone="blue" caption={locale === "ar" ? "من 11 منشأة" : "across 11 clients"} />
-        <Metric title={t("acceptedInvoices")} value="118" change="+8.2%" trend="up" icon="checkCircle" tone="green" caption={locale === "ar" ? "93.7% من الإجمالي" : "93.7% of total"} />
-        <Metric title={t("pendingInvoices")} value="06" change={locale === "ar" ? "تحتاج متابعة" : "needs follow-up"} trend="flat" icon="clock" tone="gold" caption={locale === "ar" ? "أقدمها منذ 3 ساعات" : "oldest is 3 hours"} />
+        <Metric title={locale === "ar" ? "إجمالي الفواتير التجريبية" : "Total demo invoices"} value={formatNumber(demoInvoiceTotal, locale)} change={locale === "ar" ? "7 حالات" : "7 states"} trend="flat" icon="receipt" tone="blue" caption={locale === "ar" ? "مجموع الحالات أدناه" : "sum of states below"} />
+        <Metric title={t("acceptedInvoices")} value={formatNumber(acceptedInvoiceCount, locale)} change={`${((acceptedInvoiceCount / demoInvoiceTotal) * 100).toFixed(1)}%`} trend="up" icon="checkCircle" tone="green" caption={locale === "ar" ? "مخلّصة + مُبلّغ عنها" : "cleared + reported"} />
+        <Metric title={locale === "ar" ? "تحتاج متابعة" : "Needs follow-up"} value={formatNumber(attentionInvoiceCount, locale)} change={locale === "ar" ? "مرفوضة + فاشلة" : "rejected + failed"} trend="flat" icon="clock" tone="gold" caption={locale === "ar" ? `${formatNumber(inProgressInvoiceCount, locale)} قيد التحقق أو الإرسال` : `${formatNumber(inProgressInvoiceCount, locale)} validating or pending`} />
       </section>
+
+      <details className="panel invoice-status-details">
+        <summary>
+          <span><strong>{locale === "ar" ? "تفاصيل حالات الفواتير السعودية" : "Saudi invoice status details"}</strong><small>{locale === "ar" ? "بيانات اصطناعية — لا يوجد اتصال فعلي مع ZATCA" : "Synthetic data — no live ZATCA connection"}</small></span>
+          <span className="status-total-check">{formatNumber(demoInvoiceTotal, locale)} = {locale === "ar" ? "مجموع الحالات السبع" : "sum of all seven states"}</span>
+        </summary>
+        <div className="invoice-status-grid" role="list" aria-label={locale === "ar" ? "عدد الفواتير حسب الحالة" : "Invoice count by status"}>
+          {invoiceStatusOrder.map((status) => (
+            <div className="invoice-status-item" role="listitem" key={status}>
+              <StatusPill label={t(invoiceStatusKey(status))} tone={toneForInvoice(status)} />
+              <strong>{formatNumber(demoInvoiceStatusCounts[status], locale)}</strong>
+              <small>{((demoInvoiceStatusCounts[status] / demoInvoiceTotal) * 100).toFixed(1)}%</small>
+            </div>
+          ))}
+        </div>
+      </details>
 
       <div className="dashboard-grid">
         <section className="panel chart-panel">
@@ -149,15 +181,17 @@ function DashboardPage({ notify }: { notify: (message?: string) => void }) {
           <div className="chart-direction"><span>{locale === "ar" ? "الأقدم: الأحد" : "Oldest: Sun"}</span><span aria-hidden="true">{locale === "ar" ? "← اتجاه الزمن" : "time →"}</span><span>{locale === "ar" ? "الأحدث: السبت" : "Newest: Sat"}</span></div>
         </section>
 
-        <section className="panel alerts-panel">
+        <section className="panel alerts-panel" aria-labelledby="dashboard-alerts-title">
           <div className="panel-heading">
-            <div><div className="section-overline">{locale === "ar" ? "تحتاج انتباهك" : "NEEDS YOUR ATTENTION"}</div><h2>{t("registrationAlerts")}</h2></div>
-            <span className="counter-badge">03</span>
+            <div><div className="section-overline">{locale === "ar" ? "مرتبة حسب الأولوية" : "SORTED BY PRIORITY"}</div><h2 id="dashboard-alerts-title">{locale === "ar" ? "تنبيهات تحتاج متابعة" : "Alerts needing follow-up"}</h2></div>
+            <span className="counter-badge" aria-label={locale === "ar" ? "5 تنبيهات" : "5 alerts"}>05</span>
           </div>
           <div className="alert-list">
-            <AlertItem icon="calendar" tone="amber" title={locale === "ar" ? "تسجيل ضريبي ينتهي قريبًا" : "Registration expiring soon"} description={locale === "ar" ? "مؤسسة السهل للتجارة · خلال 12 يومًا" : "Al-Sahl Trading · in 12 days"} />
-            <AlertItem icon="file" tone="red" title={locale === "ar" ? "مستند تسجيل ناقص" : "Registration document missing"} description={locale === "ar" ? "أفق للاستشارات · مطلوب للمراجعة" : "Ofuq Consulting · needed for review"} />
-            <AlertItem icon="receipt" tone="blue" title={locale === "ar" ? "فاتورة بانتظار رد الجهة" : "Invoice awaiting authority response"} description={locale === "ar" ? "نجد للتوريدات · منذ 3 ساعات" : "Najd Supplies · 3 hours ago"} />
+            <AlertItem priority="critical" href="/invoices/" icon="receipt" tone="red" title={locale === "ar" ? `${formatNumber(attentionInvoiceCount, locale)} فاتورة مرفوضة أو فاشلة` : `${formatNumber(attentionInvoiceCount, locale)} rejected or failed invoices`} description={locale === "ar" ? "راجع السبب قبل إعادة المحاولة · بيانات تجريبية" : "Review the reason before retrying · demo data"} />
+            <AlertItem priority="high" href="/registrations/" icon="shield" tone="red" title={locale === "ar" ? "تفويض يحتاج تجديدًا" : "Authorization needs renewal"} description={locale === "ar" ? "نجد للتوريدات · متابعة التفويض قبل انتهائه" : "Najd Supplies · follow up before it expires"} />
+            <AlertItem priority="high" href="/registrations/" icon="calendar" tone="amber" title={locale === "ar" ? "تسجيل ضريبي ينتهي قريبًا" : "Tax registration expiring soon"} description={locale === "ar" ? "مؤسسة السهل للتجارة · خلال 12 يومًا" : "Al-Sahl Trading · in 12 days"} />
+            <AlertItem priority="medium" href="/registrations/" icon="file" tone="amber" title={locale === "ar" ? "مستند تسجيل ناقص" : "Registration document missing"} description={locale === "ar" ? "أفق للاستشارات · مطلوب للمراجعة" : "Ofuq Consulting · needed for review"} />
+            <AlertItem priority="medium" href="/invoices/" icon="clock" tone="blue" title={locale === "ar" ? `${formatNumber(inProgressInvoiceCount, locale)} فاتورة قيد التحقق أو بانتظار الإرسال` : `${formatNumber(inProgressInvoiceCount, locale)} validating or pending submission`} description={locale === "ar" ? "حالات محلية تجريبية — ليست ردًا من ZATCA" : "Local demo states — not a ZATCA response"} />
           </div>
           <Link className="panel-text-link" href="/tasks/">{t("reviewTasks")}<Icon name="arrow" size={14} /></Link>
         </section>
@@ -197,8 +231,10 @@ function Metric({ title, value, change, trend, icon, tone, caption }: { title: s
   return <div className="metric-panel"><div className={`metric-icon metric-${tone}`}><Icon name={icon} size={19} /></div><div className="metric-content"><div className="metric-label">{title}</div><div className="metric-value">{value}<span className={`metric-change ${trend === "up" ? "change-up" : "change-flat"}`}>{trend === "up" && <Icon name="trend" size={12} />}{change}</span></div><div className="metric-caption">{caption}</div></div><span className="metric-spark" aria-hidden="true"><i /><i /><i /><i /><i /></span></div>;
 }
 
-function AlertItem({ icon, tone, title, description }: { icon: "calendar" | "file" | "receipt"; tone: "amber" | "red" | "blue"; title: string; description: string }) {
-  return <div className="alert-item"><span className={`alert-icon alert-${tone}`}><Icon name={icon} size={16} /></span><div className="alert-copy"><strong>{title}</strong><small>{description}</small></div><Icon name="chevron" className="alert-chevron" size={15} /></div>;
+function AlertItem({ icon, tone, title, description, href, priority }: { icon: "calendar" | "file" | "receipt" | "shield" | "clock"; tone: "amber" | "red" | "blue"; title: string; description: string; href: string; priority: "critical" | "high" | "medium" }) {
+  const { locale } = useLocale();
+  const priorityLabel = priority === "critical" ? (locale === "ar" ? "حرجة" : "Critical") : priority === "high" ? (locale === "ar" ? "عالية" : "High") : (locale === "ar" ? "متوسطة" : "Medium");
+  return <Link className={`alert-item alert-priority-${priority}`} href={href} aria-label={`${priorityLabel}: ${title}. ${description}`}><span className={`alert-icon alert-${tone}`}><Icon name={icon} size={16} /></span><span className="alert-copy"><strong>{title}</strong><small>{description}</small></span><span className={`priority-label priority-label-${priority}`}>{priorityLabel}</span><Icon name="chevron" className="alert-chevron" size={15} /></Link>;
 }
 
 function ActivityItem({ color, title, detail, time }: { color: "teal" | "blue" | "gold"; title: string; detail: string; time: string }) {
@@ -510,17 +546,17 @@ function InvoicesPage() {
   return <div className="page-stack">
     <PageHeading eyebrow={locale === "ar" ? "إدارة المستندات" : "DOCUMENT OPERATIONS"} title={t("invoicesTitle")} description={t("invoicesSubtitle")} actions={<Button href="/invoices/new/" icon="plus">{t("createInvoice")}</Button>} />
     <DemoNotice>{t("noLiveConnection")} · {t("syntheticRecords")}</DemoNotice>
-    <div className="invoice-overview-strip"><div><span className="invoice-strip-icon strip-teal"><Icon name="receipt" size={16} /></span><span><small>{locale === "ar" ? "إجمالي المستندات" : "Total documents"}</small><strong>1,284</strong></span></div><div><span className="invoice-strip-icon strip-green"><Icon name="checkCircle" size={16} /></span><span><small>{t("acceptedInvoices")}</small><strong>1,196</strong></span></div><div><span className="invoice-strip-icon strip-amber"><Icon name="clock" size={16} /></span><span><small>{t("pendingInvoices")}</small><strong>42</strong></span></div><div><span className="invoice-strip-icon strip-red"><Icon name="alert" size={16} /></span><span><small>{t("rejectedInvoices")}</small><strong>18</strong></span></div></div>
-    <section className="panel data-panel"><div className="table-meta"><div><strong>{locale === "ar" ? "كل الفواتير" : "All invoices"}</strong><span className="table-total">{visible.length} {locale === "ar" ? "مستندات ظاهرة" : "shown"}</span></div><div className="table-meta-actions"><div className="table-search compact-search"><Icon name="search" size={15} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={locale === "ar" ? "بحث..." : "Search..."} /></div><select aria-label={t("submissionStatus")} value={status} onChange={(event) => setStatus(event.target.value)}><option value="all">{t("allStatuses")}</option><option value="cleared">{t("cleared")}</option><option value="reported">{t("reported")}</option><option value="pending">{t("pending")}</option><option value="rejected">{t("rejected")}</option><option value="draft">{t("draft")}</option></select><button className="filter-button"><Icon name="download" size={15} />{locale === "ar" ? "تصدير" : "Export"}</button></div></div>
-      <TableFrame className="card-table invoice-card-table"><thead><tr><th>{t("invoiceNumber")}</th><th>{t("client")}</th><th>{t("invoiceType")}</th><th>{t("invoiceDate")}</th><th>{t("amount")}</th><th>{t("tax")}</th><th>{t("submissionStatus")}</th><th>{t("authorityResponse")}</th></tr></thead><tbody>{visible.map((invoice) => { const client = demoClients.find((item) => item.id === invoice.clientId) ?? demoClients[0]; return <tr key={invoice.id}><td data-label={t("invoiceNumber")}><Link className="table-link mono-cell" href={`/invoices/${invoice.id}/`}>{invoice.number}</Link></td><td data-label={t("client")}><Link className="client-cell table-client-link" href={`/clients/${client.id}/`}><Avatar name={getClientName(client, locale)} small color="teal" /><span><strong>{getClientName(client, locale)}</strong></span></Link></td><td data-label={t("invoiceType")}>{t(invoiceKindKey(invoice.kind))}</td><td data-label={t("invoiceDate")}>{formatDate(invoice.date, locale)}</td><td data-label={t("amount")} className="amount-cell">{formatMoney(invoice.amount, locale)}</td><td data-label={t("tax")} className="muted-cell">{formatMoney(invoice.tax, locale)}</td><td data-label={t("submissionStatus")} className="status-cell"><StatusPill label={t(invoiceStatusKey(invoice.status))} tone={toneForInvoice(invoice.status)} /></td><td data-label={t("authorityResponse")} className={invoice.status === "rejected" ? "response-error" : "muted-cell"}>{locale === "ar" ? invoice.response : responseEnglish(invoice.status)}</td></tr>; })}</tbody></TableFrame>
+    <div className="invoice-overview-strip"><div><span className="invoice-strip-icon strip-teal"><Icon name="receipt" size={16} /></span><span><small>{locale === "ar" ? "إجمالي المستندات" : "Total documents"}</small><strong>{formatNumber(demoInvoiceTotal, locale)}</strong></span></div><div><span className="invoice-strip-icon strip-green"><Icon name="checkCircle" size={16} /></span><span><small>{t("acceptedInvoices")}</small><strong>{formatNumber(acceptedInvoiceCount, locale)}</strong></span></div><div><span className="invoice-strip-icon strip-amber"><Icon name="clock" size={16} /></span><span><small>{locale === "ar" ? "تحقق + بانتظار الإرسال" : "Validating + pending"}</small><strong>{formatNumber(inProgressInvoiceCount, locale)}</strong></span></div><div><span className="invoice-strip-icon strip-red"><Icon name="alert" size={16} /></span><span><small>{locale === "ar" ? "مرفوضة + فاشلة" : "Rejected + failed"}</small><strong>{formatNumber(attentionInvoiceCount, locale)}</strong></span></div></div>
+    <section className="panel data-panel"><div className="table-meta"><div><strong>{locale === "ar" ? "كل الفواتير" : "All invoices"}</strong><span className="table-total">{visible.length} {locale === "ar" ? "مستندات ظاهرة" : "shown"}</span></div><div className="table-meta-actions"><div className="table-search compact-search"><Icon name="search" size={15} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={locale === "ar" ? "بحث..." : "Search..."} /></div><select aria-label={t("submissionStatus")} value={status} onChange={(event) => setStatus(event.target.value)}><option value="all">{t("allStatuses")}</option><option value="cleared">{t("cleared")}</option><option value="reported">{t("reported")}</option><option value="draft">{t("draft")}</option><option value="validating">{t("validating")}</option><option value="pending_submission">{t("pendingSubmission")}</option><option value="rejected">{t("rejected")}</option><option value="failed">{t("failed")}</option></select><button className="filter-button"><Icon name="download" size={15} />{locale === "ar" ? "تصدير" : "Export"}</button></div></div>
+      <TableFrame className="card-table invoice-card-table"><thead><tr><th>{t("invoiceNumber")}</th><th>{t("client")}</th><th>{t("invoiceType")}</th><th>{t("invoiceDate")}</th><th>{t("amount")}</th><th>{t("tax")}</th><th>{t("submissionStatus")}</th><th>{t("authorityResponse")}</th></tr></thead><tbody>{visible.map((invoice) => { const client = demoClients.find((item) => item.id === invoice.clientId) ?? demoClients[0]; return <tr key={invoice.id}><td data-label={t("invoiceNumber")}><Link className="table-link mono-cell" href={`/invoices/${invoice.id}/`}>{invoice.number}</Link></td><td data-label={t("client")}><Link className="client-cell table-client-link" href={`/clients/${client.id}/`}><Avatar name={getClientName(client, locale)} small color="teal" /><span><strong>{getClientName(client, locale)}</strong></span></Link></td><td data-label={t("invoiceType")}>{t(invoiceKindKey(invoice.kind))}</td><td data-label={t("invoiceDate")}>{formatDate(invoice.date, locale)}</td><td data-label={t("amount")} className="amount-cell">{formatMoney(invoice.amount, locale)}</td><td data-label={t("tax")} className="muted-cell">{formatMoney(invoice.tax, locale)}</td><td data-label={t("submissionStatus")} className="status-cell"><StatusPill label={t(invoiceStatusKey(invoice.status))} tone={toneForInvoice(invoice.status)} /></td><td data-label={t("authorityResponse")} className={invoice.status === "rejected" || invoice.status === "failed" ? "response-error" : "muted-cell"}>{locale === "ar" ? invoice.response : responseEnglish(invoice.status)}</td></tr>; })}</tbody></TableFrame>
       {!visible.length && <EmptyState title={t("noResults")} description={locale === "ar" ? "لا توجد فواتير تطابق هذا البحث أو عامل التصفية." : "No invoices match this search or filter."} action={<Button kind="secondary" onClick={() => { setQuery(""); setStatus("all"); }}>{locale === "ar" ? "مسح البحث والتصفية" : "Clear search and filter"}</Button>} />}
-      <div className="table-footer"><span>{locale === "ar" ? "عرض" : "Showing"} {formatNumber(visible.length, locale)} {locale === "ar" ? `من ${formatNumber(1284, locale)} فاتورة` : `of ${formatNumber(1284, locale)} invoices`}</span><div><button disabled>‹</button><button className="pagination-current">1</button><button>2</button><button>3</button><button disabled>›</button></div></div>
+      <div className="table-footer"><span>{locale === "ar" ? "عرض" : "Showing"} {formatNumber(visible.length, locale)} {locale === "ar" ? `من ${formatNumber(demoInvoiceTotal, locale)} فاتورة` : `of ${formatNumber(demoInvoiceTotal, locale)} invoices`}</span><div><button disabled>‹</button><button className="pagination-current">1</button><button>2</button><button>3</button><button disabled>›</button></div></div>
     </section>
   </div>;
 }
 
 function responseEnglish(status: DemoInvoice["status"]) {
-  const labels: Record<DemoInvoice["status"], string> = { cleared: "Cleared", reported: "Reported", pending: "Awaiting response", rejected: "Review required", draft: "Not submitted" };
+  const labels: Record<DemoInvoice["status"], string> = { draft: "Not submitted", validating: "Validating locally", pending_submission: "Pending demo submission", cleared: "Cleared (synthetic)", reported: "Reported (synthetic)", rejected: "Review required", failed: "Demo failure — retry needed" };
   return labels[status];
 }
 
@@ -530,12 +566,12 @@ function InvoiceDetailsPage({ invoiceId }: { invoiceId: string }) {
   const client = demoClients.find((item) => item.id === invoice.clientId) ?? demoClients[0];
   return <div className="page-stack">
     <Link className="back-link" href="/invoices/"><Icon name="arrow" size={14} />{t("invoicesTitle")}</Link>
-    <div className="invoice-detail-hero panel"><div><div className="eyebrow">{t("invoiceDetails")}</div><div className="invoice-title-line"><h1 className="mono-title">{invoice.number}</h1><StatusPill label={t("cleared")} tone="success" /></div><p>{getClientName(client, locale)} <span className="hero-separator">·</span> {formatDate(invoice.date, locale)}</p></div><div className="invoice-detail-actions"><Button kind="secondary" icon="download">{locale === "ar" ? "تنزيل PDF" : "Download PDF"}</Button><button className="icon-button" aria-label={t("actions")}><Icon name="more" /></button></div></div>
+    <div className="invoice-detail-hero panel"><div><div className="eyebrow">{t("invoiceDetails")}</div><div className="invoice-title-line"><h1 className="mono-title">{invoice.number}</h1><StatusPill label={t(invoiceStatusKey(invoice.status))} tone={toneForInvoice(invoice.status)} /></div><p>{getClientName(client, locale)} <span className="hero-separator">·</span> {formatDate(invoice.date, locale)}</p></div><div className="invoice-detail-actions"><Button kind="secondary" icon="download">{locale === "ar" ? "تنزيل PDF" : "Download PDF"}</Button><button className="icon-button" aria-label={t("actions")}><Icon name="more" /></button></div></div>
     <DemoNotice>{locale === "ar" ? "حالة الفاتورة معروضة من بيانات اصطناعية ولا تمثل اتصالًا بالهيئة." : "Invoice status uses synthetic data and does not represent an authority connection."}</DemoNotice>
     <div className="details-grid invoice-details-grid"><section className="panel detail-card"><div className="panel-heading"><div><div className="section-overline">{locale === "ar" ? "معلومات المستند" : "DOCUMENT INFORMATION"}</div><h2>{t("invoiceDetails")}</h2></div></div><dl className="detail-list"><Detail label={t("client")} value={getLegalName(client, locale)} /><Detail label={t("invoiceType")} value={t(invoiceKindKey(invoice.kind))} /><Detail label={t("invoiceDate")} value={formatDate(invoice.date, locale)} /><Detail label={t("country")} value={locale === "ar" ? "السعودية" : "Saudi Arabia"} /><Detail label={t("taxNumber")} value={client.taxNumber} /><Detail label={locale === "ar" ? "معرّف الجهة" : "Authority reference"} value="DEMO-REF-2026-001" /></dl></section>
-      <section className="panel detail-card"><div className="panel-heading"><div><div className="section-overline">{locale === "ar" ? "ملخص المبالغ" : "AMOUNT SUMMARY"}</div><h2>{locale === "ar" ? "الإجمالي" : "Totals"}</h2></div></div><div className="amount-summary"><div><span>{locale === "ar" ? "المجموع قبل الضريبة" : "Subtotal"}</span><strong>{formatMoney(invoice.amount - invoice.tax, locale)}</strong></div><div><span>{t("tax")}</span><strong>{formatMoney(invoice.tax, locale)}</strong></div><div className="amount-total"><span>{locale === "ar" ? "الإجمالي شامل الضريبة" : "Total including tax"}</span><strong>{formatMoney(invoice.amount, locale)}</strong></div></div><div className="response-card response-ok"><Icon name="checkCircle" size={17} /><div><strong>{locale === "ar" ? "تم التخليص" : "Cleared"}</strong><small>{locale === "ar" ? "استجابة تجريبية مؤرشفة · 28 ديسمبر 2026" : "Synthetic archived response · 28 Dec 2026"}</small></div></div></section>
+      <section className="panel detail-card"><div className="panel-heading"><div><div className="section-overline">{locale === "ar" ? "ملخص المبالغ" : "AMOUNT SUMMARY"}</div><h2>{locale === "ar" ? "الإجمالي" : "Totals"}</h2></div></div><div className="amount-summary"><div><span>{locale === "ar" ? "المجموع قبل الضريبة" : "Subtotal"}</span><strong>{formatMoney(invoice.amount - invoice.tax, locale)}</strong></div><div><span>{t("tax")}</span><strong>{formatMoney(invoice.tax, locale)}</strong></div><div className="amount-total"><span>{locale === "ar" ? "الإجمالي شامل الضريبة" : "Total including tax"}</span><strong>{formatMoney(invoice.amount, locale)}</strong></div></div><div className={`response-card ${invoice.status === "rejected" || invoice.status === "failed" ? "response-error-card" : "response-ok"}`}><Icon name={invoice.status === "rejected" || invoice.status === "failed" ? "alert" : "checkCircle"} size={17} /><div><strong>{t(invoiceStatusKey(invoice.status))}</strong><small>{locale === "ar" ? "حالة اصطناعية — لا يوجد اتصال فعلي مع ZATCA" : "Synthetic state — no live ZATCA connection"}</small></div></div></section>
     </div>
-    <section className="panel timeline-panel"><div className="panel-heading"><div><div className="section-overline">{locale === "ar" ? "سجل دورة الحياة" : "LIFECYCLE HISTORY"}</div><h2>{locale === "ar" ? "العمليات" : "Events"}</h2></div></div><div className="timeline"><TimelineItem title={locale === "ar" ? "تم التخليص" : "Cleared"} detail={locale === "ar" ? "بيانات توضيحية فقط — لا يوجد اتصال مباشر." : "Illustrative record only — no live connection."} time="28 Dec 2026 · 09:21" done /><TimelineItem title={locale === "ar" ? "تم إرسال المستند" : "Document submitted"} detail={locale === "ar" ? "عملية إرسال تجريبية." : "Synthetic submission event."} time="28 Dec 2026 · 09:20" done /><TimelineItem title={locale === "ar" ? "تم إنشاء المسودة" : "Draft created"} detail={locale === "ar" ? "بواسطة منى أحمد" : "By Mona Ahmed"} time="28 Dec 2026 · 09:14" done /></div></section>
+    <section className="panel timeline-panel"><div className="panel-heading"><div><div className="section-overline">{locale === "ar" ? "سجل دورة الحياة" : "LIFECYCLE HISTORY"}</div><h2>{locale === "ar" ? "العمليات" : "Events"}</h2></div></div><div className="timeline"><TimelineItem title={t(invoiceStatusKey(invoice.status))} detail={locale === "ar" ? "بيانات توضيحية فقط — لا يوجد اتصال مباشر." : "Illustrative record only — no live connection."} time="28 Dec 2026 · 09:21" done /><TimelineItem title={locale === "ar" ? "تم إرسال المستند" : "Document submitted"} detail={locale === "ar" ? "عملية إرسال تجريبية." : "Synthetic submission event."} time="28 Dec 2026 · 09:20" done /><TimelineItem title={locale === "ar" ? "تم إنشاء المسودة" : "Draft created"} detail={locale === "ar" ? "بواسطة منى أحمد" : "By Mona Ahmed"} time="28 Dec 2026 · 09:14" done /></div></section>
   </div>;
 }
 
@@ -761,7 +797,7 @@ function TasksPage({ notify }: { notify: (message?: string) => void }) {
 function ReportsPage() {
   const { locale, t } = useLocale();
   const barHeights = [36, 47, 39, 62, 58, 75, 69, 88, 72, 95, 81, 100];
-  return <div className="page-stack"><PageHeading eyebrow={locale === "ar" ? "تحليلات المكتب" : "OFFICE ANALYTICS"} title={t("reportsTitle")} description={t("reportsSubtitle")} actions={<Button kind="secondary" icon="download">{locale === "ar" ? "تصدير التقرير" : "Export report"}</Button>} /><DemoNotice>{t("syntheticRecords")}</DemoNotice><section className="metrics-grid reports-metrics"><Metric title={t("clientsTotal")} value="56" change="+4" trend="up" icon="building" tone="teal" caption={locale === "ar" ? "مقارنة بالشهر السابق" : "vs. last month"} /><Metric title={t("monthlyInvoices")} value="2,846" change="+11.2%" trend="up" icon="receipt" tone="blue" caption={locale === "ar" ? "هذا الشهر" : "this month"} /><Metric title={t("acceptedInvoices")} value="96.8%" change="+1.6%" trend="up" icon="checkCircle" tone="green" caption={locale === "ar" ? "من الإجمالي" : "of total"} /><Metric title={t("pendingInvoices")} value="42" change={locale === "ar" ? "12 خارج الهدف" : "12 outside target"} trend="flat" icon="clock" tone="gold" caption={locale === "ar" ? "قيد المتابعة" : "under review"} /></section><div className="dashboard-grid report-charts"><section className="panel chart-panel"><div className="panel-heading"><div><div className="section-overline">{locale === "ar" ? "اتجاه شهري" : "MONTHLY TREND"}</div><h2>{t("invoiceOverview")}</h2></div><button className="toolbar-select">{locale === "ar" ? "آخر 12 شهرًا" : "Last 12 months"}<Icon name="chevron" size={14} /></button></div><div className="report-chart-summary"><strong>2,846</strong><span className="positive-change"><Icon name="trend" size={14} /> 11.2%</span></div><div className="report-bar-chart">{barHeights.map((height, index) => <div key={index}><span style={{ height: `${height}%` }} /><small>{locale === "ar" ? ["ينا", "فبر", "مار", "أبر", "ماي", "يون", "يول", "أغس", "سبت", "أكت", "نوف", "ديس"][index] : ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][index]}</small></div>)}</div></section><section className="panel report-breakdown"><div className="panel-heading"><div><div className="section-overline">{locale === "ar" ? "توزيع الحالات" : "STATUS BREAKDOWN"}</div><h2>{t("submissionStatus")}</h2></div></div><div className="donut-wrap"><div className="donut-chart"><div><strong>96.8%</strong><small>{t("acceptedInvoices")}</small></div></div></div><div className="donut-legend"><span><i className="legend-green" />{t("acceptedInvoices")} <strong>1,196</strong></span><span><i className="legend-amber" />{t("pendingInvoices")} <strong>42</strong></span><span><i className="legend-red" />{t("rejectedInvoices")} <strong>18</strong></span></div></section></div><section className="panel report-client-table"><div className="panel-heading"><div><div className="section-overline">{locale === "ar" ? "أعلى نشاط" : "MOST ACTIVE"}</div><h2>{t("clientActivity")}</h2></div><Link href="/clients/" className="text-link">{t("seeAll")}<Icon name="arrow" size={13} /></Link></div><div className="report-client-list">{demoClients.slice(0, 4).map((client, index) => <div className="report-client-row" key={client.id}><span className="rank">{String(index + 1).padStart(2, "0")}</span><Avatar name={getClientName(client, locale)} small /><strong>{getClientName(client, locale)}</strong><div className="report-track"><i style={{ width: `${100 - index * 14}%` }} /></div><span>{[128, 94, 78, 56][index]} {locale === "ar" ? "فاتورة" : "invoices"}</span></div>)}</div></section></div>;
+  return <div className="page-stack"><PageHeading eyebrow={locale === "ar" ? "تحليلات المكتب" : "OFFICE ANALYTICS"} title={t("reportsTitle")} description={t("reportsSubtitle")} actions={<Button kind="secondary" icon="download">{locale === "ar" ? "تصدير التقرير" : "Export report"}</Button>} /><DemoNotice>{t("syntheticRecords")}</DemoNotice><section className="metrics-grid reports-metrics"><Metric title={t("clientsTotal")} value="56" change="+4" trend="up" icon="building" tone="teal" caption={locale === "ar" ? "مقارنة بالشهر السابق" : "vs. last month"} /><Metric title={locale === "ar" ? "إجمالي الفواتير التجريبية" : "Total demo invoices"} value={formatNumber(demoInvoiceTotal, locale)} change="+11.2%" trend="up" icon="receipt" tone="blue" caption={locale === "ar" ? "هذا الشهر" : "this month"} /><Metric title={t("acceptedInvoices")} value={`${((acceptedInvoiceCount / demoInvoiceTotal) * 100).toFixed(1)}%`} change={formatNumber(acceptedInvoiceCount, locale)} trend="up" icon="checkCircle" tone="green" caption={locale === "ar" ? "من الإجمالي" : "of total"} /><Metric title={locale === "ar" ? "تحقق + بانتظار الإرسال" : "Validating + pending"} value={formatNumber(inProgressInvoiceCount, locale)} change={locale === "ar" ? "قيد المتابعة" : "in progress"} trend="flat" icon="clock" tone="gold" caption={locale === "ar" ? "قيد المتابعة" : "under review"} /></section><div className="dashboard-grid report-charts"><section className="panel chart-panel"><div className="panel-heading"><div><div className="section-overline">{locale === "ar" ? "اتجاه شهري" : "MONTHLY TREND"}</div><h2>{t("invoiceOverview")}</h2></div><button className="toolbar-select">{locale === "ar" ? "آخر 12 شهرًا" : "Last 12 months"}<Icon name="chevron" size={14} /></button></div><div className="report-chart-summary"><strong>{formatNumber(demoInvoiceTotal, locale)}</strong><span className="positive-change"><Icon name="trend" size={14} /> 11.2%</span></div><div className="report-bar-chart">{barHeights.map((height, index) => <div key={index}><span style={{ height: `${height}%` }} /><small>{locale === "ar" ? ["ينا", "فبر", "مار", "أبر", "ماي", "يون", "يول", "أغس", "سبت", "أكت", "نوف", "ديس"][index] : ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][index]}</small></div>)}</div></section><section className="panel report-breakdown"><div className="panel-heading"><div><div className="section-overline">{locale === "ar" ? "توزيع الحالات" : "STATUS BREAKDOWN"}</div><h2>{t("submissionStatus")}</h2></div></div><div className="donut-wrap"><div className="donut-chart"><div><strong>{((acceptedInvoiceCount / demoInvoiceTotal) * 100).toFixed(1)}%</strong><small>{t("acceptedInvoices")}</small></div></div></div><div className="donut-legend"><span><i className="legend-green" />{t("acceptedInvoices")} <strong>{formatNumber(acceptedInvoiceCount, locale)}</strong></span><span><i className="legend-amber" />{locale === "ar" ? "تحقق + إرسال" : "Validating + pending"} <strong>{formatNumber(inProgressInvoiceCount, locale)}</strong></span><span><i className="legend-red" />{locale === "ar" ? "مرفوضة + فاشلة" : "Rejected + failed"} <strong>{formatNumber(attentionInvoiceCount, locale)}</strong></span><span>{locale === "ar" ? "مسودة" : "Draft"} <strong>{formatNumber(demoInvoiceStatusCounts.draft, locale)}</strong></span></div></section></div><section className="panel report-client-table"><div className="panel-heading"><div><div className="section-overline">{locale === "ar" ? "أعلى نشاط" : "MOST ACTIVE"}</div><h2>{t("clientActivity")}</h2></div><Link href="/clients/" className="text-link">{t("seeAll")}<Icon name="arrow" size={13} /></Link></div><div className="report-client-list">{demoClients.slice(0, 4).map((client, index) => <div className="report-client-row" key={client.id}><span className="rank">{String(index + 1).padStart(2, "0")}</span><Avatar name={getClientName(client, locale)} small /><strong>{getClientName(client, locale)}</strong><div className="report-track"><i style={{ width: `${100 - index * 14}%` }} /></div><span>{[128, 94, 78, 56][index]} {locale === "ar" ? "فاتورة" : "invoices"}</span></div>)}</div></section></div>;
 }
 
 function TeamPage({ notify }: { notify: (message?: string) => void }) {

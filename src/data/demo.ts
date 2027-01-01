@@ -1,5 +1,42 @@
 export type ClientStatus = "active" | "onboarding" | "review";
-export type InvoiceStatus = "cleared" | "reported" | "pending" | "rejected" | "draft";
+export type InvoiceStatus =
+  | "draft"
+  | "validating"
+  | "pending_submission"
+  | "cleared"
+  | "reported"
+  | "rejected"
+  | "failed";
+
+export const invoiceStatusOrder: InvoiceStatus[] = [
+  "draft",
+  "validating",
+  "pending_submission",
+  "cleared",
+  "reported",
+  "rejected",
+  "failed"
+];
+
+/**
+ * Synthetic aggregate for the static preview. This is the single source for
+ * dashboard, invoice and report totals, so the seven states always sum to
+ * the displayed total. It does not represent a ZATCA connection.
+ */
+export const demoInvoiceStatusCounts: Record<InvoiceStatus, number> = {
+  draft: 28,
+  validating: 9,
+  pending_submission: 33,
+  cleared: 742,
+  reported: 427,
+  rejected: 18,
+  failed: 27
+};
+
+export const demoInvoiceTotal = invoiceStatusOrder.reduce(
+  (sum, status) => sum + demoInvoiceStatusCounts[status],
+  0
+);
 export type InvoiceKind = "standard" | "simplified" | "credit" | "debit";
 
 export type DemoClient = {
@@ -44,10 +81,12 @@ export const demoClients: DemoClient[] = [
 export const demoInvoices: DemoInvoice[] = [
   { id: "i-24031", number: "INV-2026-24031", clientId: "c-1001", kind: "standard", date: "2026-12-28T09:20:00Z", amount: 18400, tax: 2400, currency: "SAR", status: "cleared", response: "تم التخليص" },
   { id: "i-24030", number: "INV-2026-24030", clientId: "c-1003", kind: "simplified", date: "2026-12-28T08:42:00Z", amount: 1265, tax: 165, currency: "SAR", status: "reported", response: "تم الإبلاغ" },
-  { id: "i-24029", number: "INV-2026-24029", clientId: "c-1002", kind: "standard", date: "2026-12-27T15:05:00Z", amount: 9200, tax: 1200, currency: "SAR", status: "pending", response: "بانتظار الرد" },
+  { id: "i-24029", number: "INV-2026-24029", clientId: "c-1002", kind: "standard", date: "2026-12-27T15:05:00Z", amount: 9200, tax: 1200, currency: "SAR", status: "pending_submission", response: "بانتظار الإرسال التجريبي" },
   { id: "i-24028", number: "INV-2026-24028", clientId: "c-1005", kind: "credit", date: "2026-12-27T13:11:00Z", amount: 575, tax: 75, currency: "SAR", status: "rejected", response: "يتطلب مراجعة البيانات" },
   { id: "i-24027", number: "INV-2026-24027", clientId: "c-1006", kind: "simplified", date: "2026-12-26T10:36:00Z", amount: 460, tax: 60, currency: "SAR", status: "reported", response: "تم الإبلاغ" },
-  { id: "i-24026", number: "INV-2026-24026", clientId: "c-1001", kind: "debit", date: "2026-12-25T12:00:00Z", amount: 2300, tax: 300, currency: "SAR", status: "draft", response: "غير مرسلة" }
+  { id: "i-24026", number: "INV-2026-24026", clientId: "c-1001", kind: "debit", date: "2026-12-25T12:00:00Z", amount: 2300, tax: 300, currency: "SAR", status: "draft", response: "غير مرسلة" },
+  { id: "i-24032", number: "INV-2026-24032", clientId: "c-1004", kind: "standard", date: "2026-12-28T10:05:00Z", amount: 6900, tax: 900, currency: "SAR", status: "validating", response: "جارٍ التحقق محليًا" },
+  { id: "i-24033", number: "INV-2026-24033", clientId: "c-1002", kind: "simplified", date: "2026-12-28T10:18:00Z", amount: 805, tax: 105, currency: "SAR", status: "failed", response: "فشل تجريبي يحتاج إعادة محاولة" }
 ];
 
 export type DemoTask = {

@@ -24,8 +24,7 @@ const workNav: NavItem[] = [
 ];
 const adminNav: NavItem[] = [
   { href: "/team/", label: "team", icon: "users" },
-  { href: "/settings/", label: "settings", icon: "settings" },
-  { href: "/assistant/", label: "assistant", icon: "spark" }
+  { href: "/settings/", label: "settings", icon: "settings" }
 ];
 
 function routeTitle(path: string, t: (key: MessageKey) => string): string {
@@ -57,7 +56,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [searchText, setSearchText] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const currentTitle = routeTitle(pathname, t);
-  const allNav = useMemo(() => [...mainNav, ...workNav, ...adminNav], []);
+  const allNav = useMemo(() => [...mainNav, ...workNav, ...adminNav, { href: "/assistant/", label: "assistant" as const, icon: "spark" as const }], []);
   const matches = allNav.filter((item) => t(item.label).toLocaleLowerCase(locale).includes(searchText.toLocaleLowerCase(locale)));
 
   const navGroup = (title: string, items: NavItem[]) => (
@@ -118,6 +117,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="app-shell">
+      <a className="skip-link" href="#main-content">{locale === "ar" ? "تخطَّ إلى المحتوى" : "Skip to content"}</a>
       {mobileNavOpen && <button className="nav-scrim" aria-label={t("closeMenu")} onClick={() => setMobileNavOpen(false)} />}
       <aside className={`sidebar ${mobileNavOpen ? "sidebar-open" : ""}`}>
         <div className="brand-row">
@@ -145,12 +145,17 @@ export function AppShell({ children }: { children: ReactNode }) {
         </nav>
 
         <div className="sidebar-bottom">
-          <div className="sidebar-help">
+          <Link href="/assistant/" onClick={() => setMobileNavOpen(false)} className={`sidebar-help ${pathname.startsWith("/assistant/") ? "sidebar-help-active" : ""}`} aria-current={pathname.startsWith("/assistant/") ? "page" : undefined}>
             <span className="help-icon"><Icon name="spark" size={16} /></span>
-            <div><strong>{locale === "ar" ? "سندي يساعدك" : "SANDI is here"}</strong><small>{locale === "ar" ? "مساحة عمل أكثر وضوحًا" : "A clearer workspace"}</small></div>
+            <span className="sidebar-help-copy"><strong>{t("assistant")}</strong><small>{locale === "ar" ? "مساعد تجريبي — غير متصل" : "Preview assistant — disconnected"}</small></span>
             <Icon name="arrow" size={14} />
+          </Link>
+          <div className="sidebar-user">
+            <Avatar name={locale === "ar" ? "أسامة سند" : "Osama Sanad"} color="teal" small />
+            <span className="sidebar-user-copy"><strong>{locale === "ar" ? "أسامة سند" : "Osama Sanad"}</strong><small>{locale === "ar" ? "مسؤول المكتب" : "Office admin"}</small></span>
+            <span className="online-dot" aria-hidden="true" />
           </div>
-          <div className="sidebar-footnote"><span className="online-dot" />{t("demoData")} <span className="version-tag">PREVIEW</span></div>
+          <div className="sidebar-footnote"><span>{t("demoData")}</span><span className="version-tag">PREVIEW</span></div>
         </div>
       </aside>
 
@@ -180,7 +185,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </header>
         <div className="mobile-search-bar">{searchField("global-search mobile-search")}</div>
-        <main className="main-content">{children}</main>
+        <main className="main-content" id="main-content" tabIndex={-1}>{children}</main>
         <footer className="app-footer"><span>© 2027 SANDI</span><span>{t("syntheticRecords")}</span><a href="https://zatca.gov.sa/en/E-Invoicing/SystemsDevelopers/Pages/default.aspx" target="_blank" rel="noreferrer">Compliance research only <Icon name="external" size={12} /></a></footer>
 
         <nav className="mobile-bottom-nav" aria-label={locale === "ar" ? "التنقل الرئيسي" : "Primary"}>
