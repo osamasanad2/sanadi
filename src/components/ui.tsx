@@ -51,10 +51,38 @@ export function DemoNotice({ children }: { children: ReactNode }) {
   return <div className="demo-notice"><Icon name="info" size={16} /><span>{children}</span></div>;
 }
 
-export function TableFrame({ children }: { children: ReactNode }) {
-  return <div className="table-frame"><table>{children}</table></div>;
+export function TableFrame({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return <div className={`table-frame ${className}`}><table>{children}</table></div>;
 }
 
-export function EmptyState({ title, description, action }: { title: string; description: string; action?: ReactNode }) {
-  return <div className="empty-state"><span className="empty-icon"><Icon name="file" size={22} /></span><h3>{title}</h3><p>{description}</p>{action}</div>;
+export function EmptyState({ title, description, action, icon = "search" }: { title: string; description: string; action?: ReactNode; icon?: IconName }) {
+  return (
+    <div className="empty-state" role="status">
+      <span className="empty-icon"><Icon name={icon} size={22} /></span>
+      <h3>{title}</h3>
+      <p>{description}</p>
+      {action}
+    </div>
+  );
+}
+
+export function ErrorState({ title, description, action }: { title: string; description: string; action?: ReactNode }) {
+  return (
+    <div className="empty-state error-state" role="alert">
+      <span className="empty-icon error-icon"><Icon name="alert" size={22} /></span>
+      <h3>{title}</h3>
+      <p>{description}</p>
+      {action}
+    </div>
+  );
+}
+
+export function LoadingState({ label }: { label: string }) {
+  return (
+    <div className="loading-state" role="status" aria-busy="true" aria-label={label}>
+      <span className="loading-spinner" aria-hidden="true" />
+      <span>{label}</span>
+      <span className="loading-skeleton" aria-hidden="true"><i /><i /><i /></span>
+    </div>
+  );
 }

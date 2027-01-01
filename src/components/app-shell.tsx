@@ -7,6 +7,7 @@ import { Icon, type IconName } from "@/components/icon";
 import { useLocale } from "@/i18n/locale-context";
 import type { MessageKey } from "@/i18n/messages";
 import { Avatar } from "@/components/ui";
+import { BrandMark } from "@/components/brand-mark";
 
 type NavItem = { href: string; label: MessageKey; icon: IconName };
 const mainNav: NavItem[] = [
@@ -30,6 +31,7 @@ const adminNav: NavItem[] = [
 function routeTitle(path: string, t: (key: MessageKey) => string): string {
   const normalized = path.replace(/\/$/, "");
   if (normalized.startsWith("/clients/")) return t("clientProfile");
+  if (normalized === "/clients") return t("clientDirectory");
   if (normalized.startsWith("/registrations/new")) return t("addTaxRegistration");
   if (normalized.startsWith("/registrations")) return t("registrationsTitle");
   if (normalized.startsWith("/invoices/new")) return t("createNewInvoice");
@@ -80,14 +82,51 @@ export function AppShell({ children }: { children: ReactNode }) {
     </div>
   );
 
+  const clearSearch = () => { setSearchText(""); setSearchOpen(false); };
+  const searchField = (className: string) => (
+    <div className={className}>
+      <Icon name="search" size={17} />
+      <input
+        value={searchText}
+        onChange={(event) => { setSearchText(event.target.value); setSearchOpen(true); }}
+        onFocus={() => setSearchOpen(Boolean(searchText))}
+        onKeyDown={(event) => { if (event.key === "Escape") setSearchOpen(false); }}
+        placeholder={t("search")}
+        aria-label={t("search")}
+        type="search"
+      />
+      {searchText
+        ? <button type="button" className="search-clear" onClick={clearSearch} aria-label={locale === "ar" ? "مسح البحث" : "Clear search"}><Icon name="close" size={14} /></button>
+        : <kbd>⌘ K</kbd>}
+      {searchOpen && searchText && (
+        <div className="search-popover">
+          <div className="popover-label">{t("searchResults")}</div>
+          {matches.length
+            ? matches.slice(0, 5).map((item) => <Link key={item.href} href={item.href} onClick={clearSearch}><Icon name={item.icon} size={15} />{t(item.label)}<Icon name="arrow" size={13} /></Link>)
+            : <div className="search-empty" role="status"><strong>{t("noResults")}</strong><span>{locale === "ar" ? "لا توجد صفحة تطابق هذا البحث. جرّب كلمة أخرى." : "No page matches this search. Try another word."}</span><button type="button" onClick={clearSearch}>{locale === "ar" ? "مسح البحث" : "Clear search"}</button></div>}
+        </div>
+      )}
+    </div>
+  );
+
+  const bottomNav: { href: string; label: string; icon: IconName; badge?: string }[] = [
+    { href: "/", label: locale === "ar" ? "اللوحة" : "Home", icon: "grid" },
+    { href: "/clients/", label: locale === "ar" ? "المنشآت" : "Clients", icon: "building" },
+    { href: "/invoices/", label: locale === "ar" ? "الفواتير" : "Invoices", icon: "receipt" },
+    { href: "/tasks/", label: locale === "ar" ? "المهام" : "Tasks", icon: "check", badge: "4" }
+  ];
+
   return (
     <div className="app-shell">
       {mobileNavOpen && <button className="nav-scrim" aria-label={t("closeMenu")} onClick={() => setMobileNavOpen(false)} />}
       <aside className={`sidebar ${mobileNavOpen ? "sidebar-open" : ""}`}>
         <div className="brand-row">
           <Link href="/" className="brand-lockup" aria-label="SANDI dashboard">
-            <span className="brand-mark"><span>S</span></span>
-            <span className="brand-name"><strong>SANDI</strong><small>سندي للأعمال</small></span>
+            <span className="brand-mark"><BrandMark size={38} tone="light" /></span>
+            <span className="brand-divider" aria-hidden="true" />
+            <span className="brand-name">{locale === "ar"
+              ? <><strong className="brand-name-ar">سندي</strong><small>إدارة الأعمال والمحاسبة</small></>
+              : <><strong>SANDI</strong><small>Business &amp; accounting platform</small></>}</span>
           </Link>
           <button className="icon-button sidebar-close" onClick={() => setMobileNavOpen(false)} aria-label={t("closeMenu")}><Icon name="close" /></button>
         </div>
@@ -119,28 +158,16 @@ export function AppShell({ children }: { children: ReactNode }) {
         <header className="topbar">
           <div className="topbar-leading">
             <button className="icon-button mobile-menu-button" aria-label={t("openMenu")} onClick={() => setMobileNavOpen(true)}><Icon name="menu" /></button>
-            <div className="breadcrumb"><span>{t("workspace")}</span><Icon name="chevron" size={13} className="breadcrumb-separator" /><strong>{currentTitle}</strong></div>
+            <nav className="breadcrumb" aria-label={locale === "ar" ? "مسار التنقل" : "Breadcrumb"}><span>{t("workspace")}</span><Icon name="chevron" size={13} className="breadcrumb-separator" /><strong aria-current="page">{currentTitle}</strong></nav>
           </div>
           <div className="topbar-actions">
-            <div className="global-search">
-              <Icon name="search" size={17} />
-              <input
-                value={searchText}
-                onChange={(event) => { setSearchText(event.target.value); setSearchOpen(true); }}
-                onFocus={() => setSearchOpen(Boolean(searchText))}
-                onKeyDown={(event) => { if (event.key === "Escape") setSearchOpen(false); }}
-                placeholder={t("search")}
-                aria-label={t("search")}
-              />
-              <kbd>⌘ K</kbd>
-              {searchOpen && searchText && <div className="search-popover"><div className="popover-label">{t("searchResults")}</div>{matches.length ? matches.slice(0, 5).map((item) => <Link key={item.href} href={item.href} onClick={() => { setSearchOpen(false); setSearchText(""); }}><Icon name={item.icon} size={15} />{t(item.label)}<Icon name="arrow" size={13} /></Link>) : <p>{t("noResults")}</p>}</div>}
-            </div>
+            {searchField("global-search")}
             <button className="locale-button" onClick={() => setLocale(locale === "ar" ? "en" : "ar")} aria-label={locale === "ar" ? "Switch to English" : "التبديل إلى العربية"}>
               <Icon name="globe" size={16} /><span>{locale === "ar" ? "EN" : "عربي"}</span>
             </button>
             <div className="popover-anchor">
               <button className="icon-button notification-button" aria-label={t("notifications")} aria-expanded={noticeOpen} onClick={() => setNoticeOpen(!noticeOpen)}><Icon name="bell" size={19} /><span className="notification-dot" /></button>
-              {noticeOpen && <div className="popover notification-popover"><div className="popover-heading"><strong>{t("notifications")}</strong><span className="unread-count">3</span></div><div className="notification-item"><span className="notification-marker marker-red" /><div><strong>{locale === "ar" ? "فاتورة تحتاج مراجعة" : "Invoice needs review"}</strong><small>{locale === "ar" ? "منشأة نجد للتوريدات · قبل ١٢ دقيقة" : "Najd Supplies · 12 min ago"}</small></div></div><div className="notification-item"><span className="notification-marker marker-amber" /><div><strong>{locale === "ar" ? "تسجيل ينتهي قريبًا" : "Registration expiring soon"}</strong><small>{locale === "ar" ? "مؤسسة السهل للتجارة · اليوم" : "Al-Sahl Trading · Today"}</small></div></div><Link href="/tasks/" onClick={() => setNoticeOpen(false)}>{t("seeAll")}<Icon name="arrow" size={13} /></Link></div>}
+              {noticeOpen && <div className="popover notification-popover"><div className="popover-heading"><strong>{t("notifications")}</strong><span className="unread-count">3</span></div><div className="notification-item"><span className="notification-marker marker-red" /><div><strong>{locale === "ar" ? "فاتورة تحتاج مراجعة" : "Invoice needs review"}</strong><small>{locale === "ar" ? "منشأة نجد للتوريدات · قبل 12 دقيقة" : "Najd Supplies · 12 min ago"}</small></div></div><div className="notification-item"><span className="notification-marker marker-amber" /><div><strong>{locale === "ar" ? "تسجيل ينتهي قريبًا" : "Registration expiring soon"}</strong><small>{locale === "ar" ? "مؤسسة السهل للتجارة · اليوم" : "Al-Sahl Trading · Today"}</small></div></div><Link href="/tasks/" onClick={() => setNoticeOpen(false)}>{t("seeAll")}<Icon name="arrow" size={13} /></Link></div>}
             </div>
             <div className="popover-anchor profile-anchor">
               <button className="profile-control" onClick={() => setProfileOpen(!profileOpen)} aria-expanded={profileOpen}>
@@ -152,8 +179,25 @@ export function AppShell({ children }: { children: ReactNode }) {
             </div>
           </div>
         </header>
+        <div className="mobile-search-bar">{searchField("global-search mobile-search")}</div>
         <main className="main-content">{children}</main>
         <footer className="app-footer"><span>© 2027 SANDI</span><span>{t("syntheticRecords")}</span><a href="https://zatca.gov.sa/en/E-Invoicing/SystemsDevelopers/Pages/default.aspx" target="_blank" rel="noreferrer">Compliance research only <Icon name="external" size={12} /></a></footer>
+
+        <nav className="mobile-bottom-nav" aria-label={locale === "ar" ? "التنقل الرئيسي" : "Primary"}>
+          {bottomNav.map((item) => {
+            const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+            return (
+              <Link key={item.href} href={item.href} className={active ? "bottom-nav-active" : ""} aria-current={active ? "page" : undefined}>
+                <span className="bottom-nav-icon"><Icon name={item.icon} size={20} />{item.badge && <span className="bottom-nav-badge">{item.badge}</span>}</span>
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
+          <button type="button" onClick={() => setMobileNavOpen(true)} aria-label={locale === "ar" ? "المزيد — فتح كل الأقسام" : "More — open all sections"}>
+            <span className="bottom-nav-icon"><Icon name="more" size={20} /></span>
+            <span>{locale === "ar" ? "المزيد" : "More"}</span>
+          </button>
+        </nav>
       </div>
     </div>
   );
