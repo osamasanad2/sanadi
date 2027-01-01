@@ -1,0 +1,674 @@
+openapi: 3.1.0
+info:
+  title: SANDI API (foundation contract)
+  version: 0.1.0
+  description: |
+    Implementation-ready contract for the future NestJS modular monolith.
+    Nothing here is deployed: no server, database, login, or government
+    connection exists yet, and no ZATCA/ETA approval is claimed.
+    Authorization is deny-by-default: authenticated actor + active tenant
+    membership + role permission + unexpired service grant for client
+    scope. IDs never grant access; cross-tenant resources return 404.
+servers:
+  - url: /api/v1
+    description: Relative base; real host is an owner hosting decision.
+security:
+  - bearerAuth: []
+tags:
+  - name: Platform
+  - name: Clients
+  - name: Registrations
+  - name: Invoices
+  - name: Imports
+  - name: Tasks
+  - name: Audit
+paths:
+  /health:
+    get:
+      tags: [Platform]
+      summary: Liveness and dependency readiness (no tenant data)
+      security: []
+      operationId: getHealth
+      responses:
+        '200':
+          description: Service and dependency status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+  /workspaces/{tenantId}/clients:
+    parameters:
+      - $ref: '#/components/parameters/TenantId'
+    get:
+      tags: [Clients]
+      summary: List client business groups visible to the actor
+      operationId: listClients
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Page of business groups
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BusinessGroupPage'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Clients]
+      summary: Create a client business group with its first legal entity
+      operationId: createClient
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClientCreateInput'
+      responses:
+        '201':
+          description: Created business group
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BusinessGroup'
+        '400': { $ref: '#/components/responses/Invalid' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /workspaces/{tenantId}/clients/{businessGroupId}:
+    parameters:
+      - $ref: '#/components/parameters/TenantId'
+      - name: businessGroupId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [Clients]
+      summary: Get one client business group (scoped 404 across tenants)
+      operationId: getClient
+      responses:
+        '200':
+          description: Business group with legal entities and branches
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BusinessGroupDetail'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /workspaces/{tenantId}/legal-entities/{legalEntityId}/tax-registrations:
+    parameters:
+      - $ref: '#/components/parameters/TenantId'
+      - name: legalEntityId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [Registrations]
+      summary: List tax registrations (many per legal entity)
+      operationId: listTaxRegistrations
+      responses:
+        '200':
+          description: Registrations with masked identifiers only
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TaxRegistration'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Registrations]
+      summary: Add a tax registration; identifier is encrypted at rest
+      operationId: createTaxRegistration
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaxRegistrationCreateInput'
+      responses:
+        '201':
+          description: Created registration (masked identifier)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaxRegistration'
+        '400': { $ref: '#/components/responses/Invalid' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /workspaces/{tenantId}/invoices:
+    parameters:
+      - $ref: '#/components/parameters/TenantId'
+    get:
+      tags: [Invoices]
+      summary: List invoices, optionally by lifecycle state
+      operationId: listInvoices
+      parameters:
+        - name: state
+          in: query
+          schema:
+            $ref: '#/components/schemas/InvoiceState'
+        - name: businessGroupId
+          in: query
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Page of invoices; state counts sum to the total
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvoicePage'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [Invoices]
+      summary: Create an invoice draft (deterministic totals, minor units)
+      operationId: createInvoice
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvoiceDraftInput'
+      responses:
+        '201':
+          description: Created draft
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invoice'
+        '400': { $ref: '#/components/responses/Invalid' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /workspaces/{tenantId}/invoices/{invoiceId}:
+    parameters:
+      - $ref: '#/components/parameters/TenantId'
+      - name: invoiceId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [Invoices]
+      summary: Get one invoice with lines and attempt history
+      operationId: getInvoice
+      responses:
+        '200':
+          description: Invoice detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvoiceDetail'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /workspaces/{tenantId}/invoices/{invoiceId}/submission-attempts:
+    parameters:
+      - $ref: '#/components/parameters/TenantId'
+      - name: invoiceId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Invoices]
+      summary: Queue a submission attempt via the invoice Country Pack
+      description: |
+        Asynchronous: returns 202 with the attempt; workers perform pack
+        validation/transport with bounded retries and dead-lettering.
+        Until a pack passes official sandbox and qualification gates this
+        operation must stay disabled per environment. No compliance claim.
+      operationId: createSubmissionAttempt
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubmissionRequest'
+      responses:
+        '202':
+          description: Attempt queued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubmissionAttempt'
+        '400': { $ref: '#/components/responses/Invalid' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/Throttled' }
+  /workspaces/{tenantId}/imports/preview:
+    parameters:
+      - $ref: '#/components/parameters/TenantId'
+    post:
+      tags: [Imports]
+      summary: Preview an uploaded spreadsheet and propose column mapping
+      operationId: previewImport
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ImportPreviewInput'
+      responses:
+        '200':
+          description: Preview rows, mapping proposal, and validation issues
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportPreview'
+        '400': { $ref: '#/components/responses/Invalid' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '413': { $ref: '#/components/responses/TooLarge' }
+  /workspaces/{tenantId}/imports/{importJobId}/commit:
+    parameters:
+      - $ref: '#/components/parameters/TenantId'
+      - name: importJobId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      tags: [Imports]
+      summary: Queue the confirmed import commit (idempotent)
+      operationId: commitImport
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '202':
+          description: Import queued; poll the job for status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportJob'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/Throttled' }
+  /workspaces/{tenantId}/tasks:
+    parameters:
+      - $ref: '#/components/parameters/TenantId'
+    get:
+      tags: [Tasks]
+      summary: List follow-up tasks ordered by priority then due date
+      operationId: listTasks
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [open, in_progress, done, dismissed]
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Page of tasks
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskPage'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /workspaces/{tenantId}/audit-events:
+    parameters:
+      - $ref: '#/components/parameters/TenantId'
+    get:
+      tags: [Audit]
+      summary: List append-only audit events (audit.read permission)
+      operationId: listAuditEvents
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Page of audit events
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditEventPage'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Planned; no auth service exists yet.
+  parameters:
+    TenantId:
+      name: tenantId
+      in: path
+      required: true
+      description: Office tenant workspace. Membership is verified server-side.
+      schema: { type: string, format: uuid }
+    Cursor:
+      name: cursor
+      in: query
+      description: Opaque cursor from the previous page.
+      schema: { type: string }
+    Limit:
+      name: limit
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: |
+        Client-generated unique key per logical operation. Same key and
+        payload replays the stored result; same key with a different
+        payload returns 409.
+      schema: { type: string, minLength: 8, maxLength: 200 }
+  responses:
+    Invalid:
+      description: Validation failed
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    Unauthorized:
+      description: Missing or invalid authentication
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    Forbidden:
+      description: Authenticated but not permitted in this scope
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    NotFound:
+      description: Not found, including cross-tenant resources
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    Conflict:
+      description: State, version, or idempotency conflict
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    TooLarge:
+      description: Upload or payload limit exceeded
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    Throttled:
+      description: Per-tenant quota or rate limit exceeded
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+  schemas:
+    ApiError:
+      type: object
+      required: [code, message, requestId, retryable]
+      properties:
+        code: { type: string, example: invoice_state_conflict }
+        message: { type: string }
+        requestId: { type: string, format: uuid }
+        retryable: { type: boolean }
+        fieldIssues:
+          type: array
+          items:
+            type: object
+            required: [field, issue]
+            properties:
+              field: { type: string }
+              issue: { type: string }
+    Health:
+      type: object
+      required: [status, dependencies]
+      properties:
+        status: { type: string, enum: [ok, degraded, down] }
+        dependencies:
+          type: object
+          additionalProperties:
+            type: string
+            enum: [ok, degraded, down]
+    Money:
+      type: object
+      required: [amountMinor, currency]
+      description: Integer minor units; never floating point.
+      properties:
+        amountMinor: { type: string, pattern: '^-?[0-9]+$', example: '11500' }
+        currency: { type: string, pattern: '^[A-Z]{3}$', example: SAR }
+    InvoiceState:
+      type: string
+      enum: [draft, validating, pending_submission, cleared, reported, rejected, failed]
+    BusinessGroup:
+      type: object
+      required: [id, tenantId, name, status]
+      properties:
+        id: { type: string, format: uuid }
+        tenantId: { type: string, format: uuid }
+        name: { type: string }
+        status: { type: string }
+    BusinessGroupDetail:
+      allOf:
+        - $ref: '#/components/schemas/BusinessGroup'
+        - type: object
+          properties:
+            legalEntities:
+              type: array
+              items:
+                $ref: '#/components/schemas/LegalEntity'
+    LegalEntity:
+      type: object
+      required: [id, businessGroupId, legalName, countryCode, status]
+      properties:
+        id: { type: string, format: uuid }
+        businessGroupId: { type: string, format: uuid }
+        legalName: { type: string }
+        countryCode: { type: string, pattern: '^[A-Z]{2}$' }
+        status: { type: string }
+    ClientCreateInput:
+      type: object
+      required: [name, legalName, countryCode]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        legalName: { type: string, minLength: 1, maxLength: 300 }
+        countryCode: { type: string, pattern: '^[A-Z]{2}$' }
+    TaxRegistration:
+      type: object
+      required: [id, legalEntityId, countryCode, registrationType, identifierLast4, status, effectiveFrom]
+      properties:
+        id: { type: string, format: uuid }
+        legalEntityId: { type: string, format: uuid }
+        countryCode: { type: string, pattern: '^[A-Z]{2}$' }
+        registrationType: { type: string }
+        identifierLast4: { type: string, minLength: 4, maxLength: 4 }
+        status:
+          type: string
+          enum: [draft, active, expiring, expired, suspended, revoked]
+        effectiveFrom: { type: string, format: date-time }
+        effectiveUntil: { type: string, format: date-time, nullable: true }
+        authorizationExpiresAt: { type: string, format: date-time, nullable: true }
+        version: { type: integer, minimum: 1 }
+    TaxRegistrationCreateInput:
+      type: object
+      required: [countryCode, registrationType, identifier, effectiveFrom]
+      properties:
+        countryCode: { type: string, pattern: '^[A-Z]{2}$' }
+        registrationType: { type: string, minLength: 1, maxLength: 100 }
+        identifier:
+          type: string
+          minLength: 4
+          maxLength: 100
+          description: Encrypted at rest; responses expose last4 only.
+        effectiveFrom: { type: string, format: date-time }
+        effectiveUntil: { type: string, format: date-time, nullable: true }
+        authorizationExpiresAt: { type: string, format: date-time, nullable: true }
+    InvoiceLineInput:
+      type: object
+      required: [description, quantity, unitPrice]
+      properties:
+        description: { type: string, minLength: 1, maxLength: 500 }
+        quantity: { type: string, pattern: '^[0-9]+(\.[0-9]{1,6})?$' }
+        unitPrice:
+          $ref: '#/components/schemas/Money'
+    InvoiceDraftInput:
+      type: object
+      required: [businessGroupId, legalEntityId, documentType, currency, issueAt, sourceTimezone, lines]
+      properties:
+        businessGroupId: { type: string, format: uuid }
+        legalEntityId: { type: string, format: uuid }
+        branchId: { type: string, format: uuid, nullable: true }
+        taxRegistrationId: { type: string, format: uuid, nullable: true }
+        documentType: { type: string, minLength: 1, maxLength: 100 }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }
+        issueAt: { type: string, format: date-time }
+        sourceTimezone: { type: string, example: Asia/Riyadh }
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          items:
+            $ref: '#/components/schemas/InvoiceLineInput'
+    Invoice:
+      type: object
+      required: [id, tenantId, businessGroupId, legalEntityId, documentType, state, subtotal, tax, total, issueAt, version]
+      properties:
+        id: { type: string, format: uuid }
+        tenantId: { type: string, format: uuid }
+        businessGroupId: { type: string, format: uuid }
+        legalEntityId: { type: string, format: uuid }
+        documentType: { type: string }
+        state:
+          $ref: '#/components/schemas/InvoiceState'
+        subtotal: { $ref: '#/components/schemas/Money' }
+        tax: { $ref: '#/components/schemas/Money' }
+        total: { $ref: '#/components/schemas/Money' }
+        issueAt: { type: string, format: date-time }
+        countryPack: { type: string, nullable: true }
+        packVersion: { type: string, nullable: true }
+        version: { type: integer, minimum: 1 }
+    InvoiceDetail:
+      allOf:
+        - $ref: '#/components/schemas/Invoice'
+        - type: object
+          properties:
+            attempts:
+              type: array
+              items:
+                $ref: '#/components/schemas/SubmissionAttempt'
+    SubmissionRequest:
+      type: object
+      required: [expectedVersion]
+      properties:
+        expectedVersion:
+          type: integer
+          minimum: 1
+          description: Optimistic-concurrency version of the invoice.
+    SubmissionAttempt:
+      type: object
+      required: [id, invoiceId, attemptNumber, status, startedAt]
+      properties:
+        id: { type: string, format: uuid }
+        invoiceId: { type: string, format: uuid }
+        attemptNumber: { type: integer, minimum: 1 }
+        status: { type: string, enum: [queued, running, succeeded, failed, dead_letter] }
+        startedAt: { type: string, format: date-time }
+        finishedAt: { type: string, format: date-time, nullable: true }
+        errorCode: { type: string, nullable: true }
+    ImportPreviewInput:
+      type: object
+      required: [businessGroupId, documentObjectId]
+      properties:
+        businessGroupId: { type: string, format: uuid }
+        documentObjectId: { type: string, format: uuid }
+        columnMapping:
+          type: object
+          additionalProperties: { type: string }
+    ImportPreview:
+      type: object
+      required: [importJobId, rowCount, issues]
+      properties:
+        importJobId: { type: string, format: uuid }
+        rowCount: { type: integer, minimum: 0 }
+        proposedMapping:
+          type: object
+          additionalProperties: { type: string }
+        issues:
+          type: array
+          items:
+            type: object
+            required: [row, field, issue]
+            properties:
+              row: { type: integer, minimum: 1 }
+              field: { type: string }
+              issue: { type: string }
+    ImportJob:
+      type: object
+      required: [id, businessGroupId, status, errorCount]
+      properties:
+        id: { type: string, format: uuid }
+        businessGroupId: { type: string, format: uuid }
+        status:
+          type: string
+          enum: [uploaded, preview_ready, queued, running, completed, failed, cancelled]
+        rowCount: { type: integer, nullable: true }
+        errorCount: { type: integer, minimum: 0 }
+    Task:
+      type: object
+      required: [id, kind, title, priority, status]
+      properties:
+        id: { type: string, format: uuid }
+        businessGroupId: { type: string, format: uuid, nullable: true }
+        kind: { type: string }
+        title: { type: string }
+        priority: { type: string, enum: [critical, high, normal, low] }
+        status: { type: string, enum: [open, in_progress, done, dismissed] }
+        dueAt: { type: string, format: date-time, nullable: true }
+    AuditEvent:
+      type: object
+      required: [id, actorKind, action, resourceType, requestId, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        actorUserId: { type: string, format: uuid, nullable: true }
+        actorKind: { type: string, enum: [user, worker, system, support] }
+        action: { type: string }
+        resourceType: { type: string }
+        resourceId: { type: string, nullable: true }
+        requestId: { type: string }
+        createdAt: { type: string, format: date-time }
+    BusinessGroupPage:
+      $ref: '#/components/schemas/Page'
+    InvoicePage:
+      allOf:
+        - $ref: '#/components/schemas/Page'
+        - type: object
+          properties:
+            stateCounts:
+              type: object
+              description: Counts per state; their sum equals total.
+              additionalProperties: { type: integer, minimum: 0 }
+    TaskPage:
+      $ref: '#/components/schemas/Page'
+    AuditEventPage:
+      $ref: '#/components/schemas/Page'
+    Page:
+      type: object
+      required: [items, total, nextCursor]
+      properties:
+        items:
+          type: array
+          items: { type: object }
+        total: { type: integer, minimum: 0 }
+        nextCursor: { type: string, nullable: true }

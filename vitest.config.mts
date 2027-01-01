@@ -8,5 +8,5 @@ export default defineConfig({
   resolve: {
     alias: { "@": path.resolve(projectRoot, "src") }
   },
-  test: { environment: "node", include: ["src/**/*.test.ts"] }
+  test: { environment: "node", include: ["src/**/*.test.ts", "backend/**/*.test.ts"] }
 });

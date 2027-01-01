@@ -9,9 +9,12 @@ SANDI is a multi-tenant business and financial management platform designed to e
   frontend shell with Arabic RTL default + English, dashboard/clients,
   tax-registration and invoice UI, and browser Excel import, all on synthetic
   data with the owner-approved SANDI logo.
-- **Next:** phases 5–6 (backend/database, auth/tenancy) per
-  `docs/33-BACKEND-FOUNDATION.md`. Design/contracts are ready; no backend is
-  built and no hosting is purchased yet — that start waits on the owner's
+- **Next:** phases 5–6 (backend/database, auth/tenancy). The
+  implementation-ready foundation is in-repo under `backend/` (OpenAPI
+  contract, Prisma/PostgreSQL schema + initial migration with tenant
+  isolation/RLS, tested RBAC/idempotency/queue core; see
+  `docs/34-BACKEND-IMPLEMENTATION-READY.md`). No server is deployed and no
+  hosting is purchased yet — activation waits on the owner's
   hosting/provider, budget, pilot-office, and data-residency decisions.
 - **After that:** Saudi engine + ZATCA sandbox (phases 7–8, official sources
   only), security/compliance (9), Saudi pilot (10), then AI/WhatsApp (11–12),
