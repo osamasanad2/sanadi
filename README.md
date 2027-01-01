@@ -2,6 +2,23 @@
 
 SANDI is a multi-tenant business and financial management platform designed to expand globally (multi-country, multi-currency, multi-language; Country/Industry Packs, public ecosystem, enterprise controls, governed AI — see `docs/32-GLOBAL-PLATFORM.md`). Its first commercial product is an office workspace for Saudi e-invoicing service providers managing multiple client organizations; Egypt is second, and further countries pass a per-country launch gate. This repository starts with a static, synthetic/mock-data frontend preview and architecture documentation; it is not a tax integration, accounting system, or production SaaS yet, and it makes no ZATCA/ETA compliance or approval claim.
 
+## Current status (2027-01-02)
+
+- **Live preview:** https://osamasanad2.github.io/sanadi/ — Horizon A
+  (roadmap phases 0–4) is complete and published: repository/docs foundation,
+  frontend shell with Arabic RTL default + English, dashboard/clients,
+  tax-registration and invoice UI, and browser Excel import, all on synthetic
+  data with the owner-approved SANDI logo.
+- **Next:** phases 5–6 (backend/database, auth/tenancy) per
+  `docs/33-BACKEND-FOUNDATION.md`. Design/contracts are ready; no backend is
+  built and no hosting is purchased yet — that start waits on the owner's
+  hosting/provider, budget, pilot-office, and data-residency decisions.
+- **After that:** Saudi engine + ZATCA sandbox (phases 7–8, official sources
+  only), security/compliance (9), Saudi pilot (10), then AI/WhatsApp (11–12),
+  Egypt pack (13), accounting/ERP and industry/global expansion (14–20).
+  See `docs/27-DEVELOPMENT-ROADMAP.md` for gates; nothing beyond the preview
+  is implemented or claimed.
+
 ## Local development
 Requirements: Node.js 20.9 or later and pnpm 12.26.0. Use maintained Node.js 24 LTS for development and CI; the inspected workstation currently has Node 20.20.2, which meets Next.js minimum but is out of Node.js support.
 ~~~sh
