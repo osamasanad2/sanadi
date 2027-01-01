@@ -12,5 +12,13 @@ Authenticate → resolve workspace → authorize tenant/client/action → valida
 ## Integration
 Country adapters handle serialization, validation, signing workflow, transport, response normalization, versions. Jobs use idempotency, bounded retries/backoff, timeouts, dead-letter handling, reconciliation. Keys/certs stay in backend-managed key/secret service.
 
+## Scaling
+Stateless API replicas, transaction-mode connection pooling, transactional
+outbox to Redis/BullMQ worker pools, per-office quotas/fair queueing, read
+replicas for reporting, and modular-monolith extraction seams are designed
+in `docs/32-GLOBAL-PLATFORM.md` ("Scaling architecture"), with cohort gates
+S1–S4 in `docs/27-DEVELOPMENT-ROADMAP.md`. Design only: no backend or
+hosting exists yet.
+
 ## Acceptance
 OpenAPI specifies scopes/errors/pagination/idempotency; cross-tenant tests deny access; migrations include rollout/rollback plan.

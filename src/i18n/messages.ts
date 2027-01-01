@@ -32,7 +32,7 @@ export const messages = {
     recentActivity: "النشاط الأخير",
     viewActivity: "سجل النشاط",
     invoiceOverview: "حركة الفواتير",
-    lastSevenDays: "آخر ٧ أيام",
+    lastSevenDays: "آخر 7 أيام",
     quickActions: "اختصارات العمل",
     addClient: "إضافة منشأة",
     createInvoice: "إنشاء فاتورة",

@@ -33,12 +33,12 @@ export type DemoInvoice = {
 };
 
 export const demoClients: DemoClient[] = [
-  { id: "c-1001", legalName: "شركة مدار التقنية", tradeName: "مدار للحلول", legalNameEn: "Madar Technology Co.", tradeNameEn: "Madar Solutions", industry: "تقنية المعلومات", taxNumber: "310245678900003", city: "الرياض", country: "SA", branches: 3, registrations: 2, status: "active", ownerKey: "employeeOne", activity: "قبل ١٨ دقيقة" },
+  { id: "c-1001", legalName: "شركة مدار التقنية", tradeName: "مدار للحلول", legalNameEn: "Madar Technology Co.", tradeNameEn: "Madar Solutions", industry: "تقنية المعلومات", taxNumber: "310245678900003", city: "الرياض", country: "SA", branches: 3, registrations: 2, status: "active", ownerKey: "employeeOne", activity: "قبل 18 دقيقة" },
   { id: "c-1002", legalName: "مؤسسة نجد للتوريدات", tradeName: "نجد للتوريد", legalNameEn: "Najd Supplies Est.", tradeNameEn: "Najd Supply", industry: "تجارة الجملة", taxNumber: "310067894500003", city: "جدة", country: "SA", branches: 2, registrations: 1, status: "review", ownerKey: "employeeTwo", activity: "قبل ساعة" },
   { id: "c-1003", legalName: "شركة ركن الضيافة", tradeName: "ركن كافيه", legalNameEn: "Rukn Hospitality Co.", tradeNameEn: "Rukn Cafe", industry: "الضيافة والمطاعم", taxNumber: "310198765400003", city: "الدمام", country: "SA", branches: 6, registrations: 3, status: "active", ownerKey: "employeeThree", activity: "أمس" },
   { id: "c-1004", legalName: "شركة أفق للاستشارات", tradeName: "أفق أعمال", legalNameEn: "Ofuq Consulting Co.", tradeNameEn: "Ofuq Business", industry: "خدمات مهنية", taxNumber: "310334455600003", city: "الرياض", country: "SA", branches: 1, registrations: 1, status: "onboarding", ownerKey: "employeeFour", activity: "قبل يومين" },
-  { id: "c-1005", legalName: "مؤسسة السهل للتجارة", tradeName: "السهل ماركت", legalNameEn: "Al-Sahl Trading Est.", tradeNameEn: "Al-Sahl Market", industry: "تجزئة", taxNumber: "310887766500003", city: "مكة", country: "SA", branches: 4, registrations: 2, status: "active", ownerKey: "employeeOne", activity: "قبل ٣ أيام" },
-  { id: "c-1006", legalName: "شركة أطياف للخدمات", tradeName: "أطياف", legalNameEn: "Atyaf Services Co.", tradeNameEn: "Atyaf", industry: "خدمات أعمال", taxNumber: "310776655400003", city: "المدينة", country: "SA", branches: 2, registrations: 1, status: "active", ownerKey: "employeeTwo", activity: "قبل ٤ أيام" }
+  { id: "c-1005", legalName: "مؤسسة السهل للتجارة", tradeName: "السهل ماركت", legalNameEn: "Al-Sahl Trading Est.", tradeNameEn: "Al-Sahl Market", industry: "تجزئة", taxNumber: "310887766500003", city: "مكة", country: "SA", branches: 4, registrations: 2, status: "active", ownerKey: "employeeOne", activity: "قبل 3 أيام" },
+  { id: "c-1006", legalName: "شركة أطياف للخدمات", tradeName: "أطياف", legalNameEn: "Atyaf Services Co.", tradeNameEn: "Atyaf", industry: "خدمات أعمال", taxNumber: "310776655400003", city: "المدينة", country: "SA", branches: 2, registrations: 1, status: "active", ownerKey: "employeeTwo", activity: "قبل 4 أيام" }
 ];
 
 export const demoInvoices: DemoInvoice[] = [
@@ -63,7 +63,7 @@ export const demoTasks: DemoTask[] = [
   { id: "t-1", title: "مراجعة مستند تسجيل ضريبي منتهي", clientId: "c-1002", due: "اليوم", priority: "high", done: false },
   { id: "t-2", title: "استكمال بيانات الفروع", clientId: "c-1004", due: "اليوم", priority: "normal", done: false },
   { id: "t-3", title: "متابعة فاتورة مرفوضة", clientId: "c-1005", due: "أمس", priority: "high", done: false },
-  { id: "t-4", title: "مراجعة مستندات التسجيل", clientId: "c-1006", due: "٢٩ ديسمبر", priority: "normal", done: true }
+  { id: "t-4", title: "مراجعة مستندات التسجيل", clientId: "c-1006", due: "29 ديسمبر", priority: "normal", done: true }
 ];
 
 export const employeeName = {
