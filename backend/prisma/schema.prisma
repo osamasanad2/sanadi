@@ -1,0 +1,533 @@
+// SANDI backend foundation schema (implementation-ready, not deployed).
+//
+// Rules encoded here:
+// - Hierarchy: Tenant (office) -> Membership -> ServiceRelationship ->
+//   BusinessGroup -> LegalEntity -> Branch, and LegalEntity ->
+//   TaxRegistration (many) -> EInvoiceProfile -> EgsUnit.
+// - A tax identifier never lives on User or Tenant.
+// - Every tenant-owned table carries tenant_id and a composite
+//   (tenant_id, id) unique key; child foreign keys are composite so a
+//   row can never reference another tenant's parent.
+// - Money is integer minor units (BigInt) plus ISO 4217 currency.
+// - Audit, submission attempts, and authority responses are append-only
+//   (enforced again by migration triggers).
+// - No real data, secrets, certificates, or authority credentials belong
+//   in this repository. Identifier values are stored only as ciphertext
+//   references produced by a managed secret/KMS service at runtime.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum MembershipRole {
+  owner
+  admin
+  accountant
+  reviewer
+  viewer
+  support_readonly
+}
+
+enum MembershipStatus {
+  invited
+  active
+  suspended
+  revoked
+}
+
+enum GrantStatus {
+  active
+  suspended
+  expired
+  revoked
+}
+
+enum RegistrationStatus {
+  draft
+  active
+  expiring
+  expired
+  suspended
+  revoked
+}
+
+enum InvoiceState {
+  draft
+  validating
+  pending_submission
+  cleared
+  reported
+  rejected
+  failed
+}
+
+enum ImportJobStatus {
+  uploaded
+  preview_ready
+  queued
+  running
+  completed
+  failed
+  cancelled
+}
+
+enum TaskStatus {
+  open
+  in_progress
+  done
+  dismissed
+}
+
+enum TaskPriority {
+  critical
+  high
+  normal
+  low
+}
+
+enum IdempotencyStatus {
+  in_progress
+  completed
+  failed
+}
+
+model Tenant {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  slug      String   @unique
+  status    String   @default("active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  memberships          Membership[]
+  serviceRelationships ServiceRelationship[]
+  businessGroups       BusinessGroup[]
+  legalEntities        LegalEntity[]
+  branches             Branch[]
+  taxRegistrations     TaxRegistration[]
+  einvoiceProfiles     EInvoiceProfile[]
+  egsUnits             EgsUnit[]
+  invoices             Invoice[]
+  invoiceLines         InvoiceLine[]
+  submissionAttempts   SubmissionAttempt[]
+  authorityResponses   AuthorityResponse[]
+  importJobs           ImportJob[]
+  documentObjects      DocumentObject[]
+  tasks                Task[]
+  auditEvents          AuditEvent[]
+  outboxEvents         OutboxEvent[]
+  idempotencyKeys      IdempotencyKey[]
+
+  @@map("tenants")
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique
+  displayName  String   @map("display_name")
+  locale       String   @default("ar")
+  status       String   @default("active")
+  mfaEnabled   Boolean  @default(false) @map("mfa_enabled")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  memberships Membership[]
+
+  @@map("users")
+}
+
+model Membership {
+  id        String           @id @default(uuid()) @db.Uuid
+  tenantId  String           @map("tenant_id") @db.Uuid
+  userId    String           @map("user_id") @db.Uuid
+  role      MembershipRole
+  status    MembershipStatus @default(invited)
+  expiresAt DateTime?        @map("expires_at") @db.Timestamptz(6)
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, userId])
+  @@unique([tenantId, id])
+  @@index([userId, status])
+  @@map("memberships")
+}
+
+model BusinessGroup {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @map("tenant_id") @db.Uuid
+  name      String
+  status    String   @default("active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant               Tenant                @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  serviceRelationships ServiceRelationship[]
+  legalEntities        LegalEntity[]
+  invoices             Invoice[]
+  importJobs           ImportJob[]
+  tasks                Task[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, status])
+  @@map("business_groups")
+}
+
+/// Explicit office -> client grant. Membership alone never grants client
+/// scope; assignedUserIds empty means every permitted member.
+model ServiceRelationship {
+  id              String      @id @default(uuid()) @db.Uuid
+  tenantId        String      @map("tenant_id") @db.Uuid
+  businessGroupId String      @map("business_group_id") @db.Uuid
+  status          GrantStatus @default(active)
+  validFrom       DateTime    @map("valid_from") @db.Timestamptz(6)
+  validUntil      DateTime?   @map("valid_until") @db.Timestamptz(6)
+  assignedUserIds String[]    @default([]) @map("assigned_user_ids") @db.Uuid
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant        Tenant        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  businessGroup BusinessGroup @relation(fields: [tenantId, businessGroupId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, businessGroupId, status])
+  @@map("service_relationships")
+}
+
+model LegalEntity {
+  id              String   @id @default(uuid()) @db.Uuid
+  tenantId        String   @map("tenant_id") @db.Uuid
+  businessGroupId String   @map("business_group_id") @db.Uuid
+  legalName       String   @map("legal_name")
+  countryCode     String   @map("country_code") @db.Char(2)
+  status          String   @default("active")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant           Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  businessGroup    BusinessGroup     @relation(fields: [tenantId, businessGroupId], references: [tenantId, id], onDelete: Restrict)
+  branches         Branch[]
+  taxRegistrations TaxRegistration[]
+  invoices         Invoice[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, businessGroupId])
+  @@map("legal_entities")
+}
+
+model Branch {
+  id            String   @id @default(uuid()) @db.Uuid
+  tenantId      String   @map("tenant_id") @db.Uuid
+  legalEntityId String   @map("legal_entity_id") @db.Uuid
+  name          String
+  city          String?
+  status        String   @default("active")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant      Tenant      @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  legalEntity LegalEntity @relation(fields: [tenantId, legalEntityId], references: [tenantId, id], onDelete: Restrict)
+  invoices    Invoice[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, legalEntityId])
+  @@map("branches")
+}
+
+/// Many per legal entity. The identifier itself is never stored in plain
+/// text: hash for matching, last4 for display, ciphertext reference for
+/// the runtime KMS envelope. No authority password field exists by design.
+model TaxRegistration {
+  id                    String             @id @default(uuid()) @db.Uuid
+  tenantId              String             @map("tenant_id") @db.Uuid
+  legalEntityId         String             @map("legal_entity_id") @db.Uuid
+  countryCode           String             @map("country_code") @db.Char(2)
+  registrationType      String             @map("registration_type")
+  identifierHash        String             @map("identifier_hash")
+  identifierLast4       String             @map("identifier_last4") @db.Char(4)
+  identifierCiphertext  String?            @map("identifier_ciphertext")
+  status                RegistrationStatus @default(draft)
+  effectiveFrom         DateTime           @map("effective_from") @db.Timestamptz(6)
+  effectiveUntil        DateTime?          @map("effective_until") @db.Timestamptz(6)
+  authorizationExpiresAt DateTime?         @map("authorization_expires_at") @db.Timestamptz(6)
+  source                String             @default("manual")
+  version               Int                @default(1)
+  createdAt             DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant           Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  legalEntity      LegalEntity       @relation(fields: [tenantId, legalEntityId], references: [tenantId, id], onDelete: Restrict)
+  einvoiceProfiles EInvoiceProfile[]
+  invoices         Invoice[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, countryCode, registrationType, identifierHash])
+  @@index([tenantId, legalEntityId, status])
+  @@index([tenantId, authorizationExpiresAt])
+  @@map("tax_registrations")
+}
+
+model EInvoiceProfile {
+  id                String   @id @default(uuid()) @db.Uuid
+  tenantId          String   @map("tenant_id") @db.Uuid
+  taxRegistrationId String   @map("tax_registration_id") @db.Uuid
+  countryPack       String   @map("country_pack")
+  packVersion       String   @map("pack_version")
+  environment       String   @default("sandbox")
+  status            String   @default("draft")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant          Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  taxRegistration TaxRegistration @relation(fields: [tenantId, taxRegistrationId], references: [tenantId, id], onDelete: Restrict)
+  egsUnits        EgsUnit[]
+  invoices        Invoice[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, taxRegistrationId])
+  @@map("einvoice_profiles")
+}
+
+model EgsUnit {
+  id                String   @id @default(uuid()) @db.Uuid
+  tenantId          String   @map("tenant_id") @db.Uuid
+  einvoiceProfileId String   @map("einvoice_profile_id") @db.Uuid
+  unitName          String   @map("unit_name")
+  status            String   @default("draft")
+  // Reference into the managed secret store only; key material and
+  // certificates never enter PostgreSQL rows or Git.
+  credentialRef     String?  @map("credential_ref")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant          Tenant          @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  einvoiceProfile EInvoiceProfile @relation(fields: [tenantId, einvoiceProfileId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, einvoiceProfileId])
+  @@map("egs_units")
+}
+
+model Invoice {
+  id                String       @id @default(uuid()) @db.Uuid
+  tenantId          String       @map("tenant_id") @db.Uuid
+  businessGroupId   String       @map("business_group_id") @db.Uuid
+  legalEntityId     String       @map("legal_entity_id") @db.Uuid
+  branchId          String?      @map("branch_id") @db.Uuid
+  taxRegistrationId String?      @map("tax_registration_id") @db.Uuid
+  einvoiceProfileId String?      @map("einvoice_profile_id") @db.Uuid
+  documentType      String       @map("document_type")
+  state             InvoiceState @default(draft)
+  currency          String       @db.Char(3)
+  subtotalMinor     BigInt       @map("subtotal_minor")
+  taxMinor          BigInt       @map("tax_minor")
+  totalMinor        BigInt       @map("total_minor")
+  issueAt           DateTime     @map("issue_at") @db.Timestamptz(6)
+  sourceTimezone    String       @map("source_timezone")
+  countryPack       String?      @map("country_pack")
+  packVersion       String?      @map("pack_version")
+  version           Int          @default(1)
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant          Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  businessGroup   BusinessGroup       @relation(fields: [tenantId, businessGroupId], references: [tenantId, id], onDelete: Restrict)
+  legalEntity     LegalEntity         @relation(fields: [tenantId, legalEntityId], references: [tenantId, id], onDelete: Restrict)
+  branch          Branch?             @relation(fields: [tenantId, branchId], references: [tenantId, id], onDelete: Restrict)
+  taxRegistration TaxRegistration?    @relation(fields: [tenantId, taxRegistrationId], references: [tenantId, id], onDelete: Restrict)
+  einvoiceProfile EInvoiceProfile?    @relation(fields: [tenantId, einvoiceProfileId], references: [tenantId, id], onDelete: Restrict)
+  lines           InvoiceLine[]
+  attempts        SubmissionAttempt[]
+
+  @@unique([tenantId, id])
+  @@index([tenantId, state, issueAt])
+  @@index([tenantId, businessGroupId, state])
+  @@map("invoices")
+}
+
+model InvoiceLine {
+  id              String @id @default(uuid()) @db.Uuid
+  tenantId        String @map("tenant_id") @db.Uuid
+  invoiceId       String @map("invoice_id") @db.Uuid
+  position        Int
+  description     String
+  quantity        Decimal @db.Decimal(18, 6)
+  unitPriceMinor  BigInt @map("unit_price_minor")
+  taxMinor        BigInt @map("tax_minor")
+  totalMinor      BigInt @map("total_minor")
+  currency        String @db.Char(3)
+
+  tenant  Tenant  @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  invoice Invoice @relation(fields: [tenantId, invoiceId], references: [tenantId, id], onDelete: Cascade)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, invoiceId, position])
+  @@map("invoice_lines")
+}
+
+/// Append-only. One row per submission try; retries never rewrite history.
+model SubmissionAttempt {
+  id             String    @id @default(uuid()) @db.Uuid
+  tenantId       String    @map("tenant_id") @db.Uuid
+  invoiceId      String    @map("invoice_id") @db.Uuid
+  attemptNumber  Int       @map("attempt_number")
+  idempotencyKey String    @map("idempotency_key")
+  status         String
+  startedAt      DateTime  @default(now()) @map("started_at") @db.Timestamptz(6)
+  finishedAt     DateTime? @map("finished_at") @db.Timestamptz(6)
+  errorCode      String?   @map("error_code")
+
+  tenant    Tenant              @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  invoice   Invoice             @relation(fields: [tenantId, invoiceId], references: [tenantId, id], onDelete: Restrict)
+  responses AuthorityResponse[]
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, invoiceId, attemptNumber])
+  @@unique([tenantId, idempotencyKey])
+  @@map("submission_attempts")
+}
+
+/// Append-only normalized authority outcome. Raw payloads live in private
+/// object storage; only a reference and hash are kept here.
+model AuthorityResponse {
+  id                  String   @id @default(uuid()) @db.Uuid
+  tenantId            String   @map("tenant_id") @db.Uuid
+  submissionAttemptId String   @map("submission_attempt_id") @db.Uuid
+  outcome             String
+  authorityReference  String?  @map("authority_reference")
+  rawPayloadRef       String?  @map("raw_payload_ref")
+  rawPayloadHash      String?  @map("raw_payload_hash")
+  receivedAt          DateTime @default(now()) @map("received_at") @db.Timestamptz(6)
+
+  tenant  Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  attempt SubmissionAttempt @relation(fields: [tenantId, submissionAttemptId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, submissionAttemptId])
+  @@map("authority_responses")
+}
+
+model ImportJob {
+  id              String          @id @default(uuid()) @db.Uuid
+  tenantId        String          @map("tenant_id") @db.Uuid
+  businessGroupId String          @map("business_group_id") @db.Uuid
+  status          ImportJobStatus @default(uploaded)
+  fileRef         String          @map("file_ref")
+  columnMapping   Json?           @map("column_mapping")
+  rowCount        Int?            @map("row_count")
+  errorCount      Int             @default(0) @map("error_count")
+  idempotencyKey  String          @map("idempotency_key")
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant        Tenant        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  businessGroup BusinessGroup @relation(fields: [tenantId, businessGroupId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, idempotencyKey])
+  @@index([tenantId, status, createdAt])
+  @@map("import_jobs")
+}
+
+model DocumentObject {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  storageKey  String   @map("storage_key")
+  contentType String   @map("content_type")
+  sizeBytes   BigInt   @map("size_bytes")
+  sha256      String
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, storageKey])
+  @@map("document_objects")
+}
+
+model Task {
+  id              String       @id @default(uuid()) @db.Uuid
+  tenantId        String       @map("tenant_id") @db.Uuid
+  businessGroupId String?      @map("business_group_id") @db.Uuid
+  kind            String
+  title           String
+  priority        TaskPriority @default(normal)
+  status          TaskStatus   @default(open)
+  dueAt           DateTime?    @map("due_at") @db.Timestamptz(6)
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  businessGroup BusinessGroup? @relation(fields: [tenantId, businessGroupId], references: [tenantId, id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, status, priority, dueAt])
+  @@map("tasks")
+}
+
+/// Append-only audit trail. Actor may be a user, worker, or system job.
+model AuditEvent {
+  id           String   @id @default(uuid()) @db.Uuid
+  tenantId     String   @map("tenant_id") @db.Uuid
+  actorUserId  String?  @map("actor_user_id") @db.Uuid
+  actorKind    String   @default("user") @map("actor_kind")
+  action       String
+  resourceType String   @map("resource_type")
+  resourceId   String?  @map("resource_id")
+  requestId    String   @map("request_id")
+  metadata     Json     @default("{}")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@index([tenantId, createdAt])
+  @@index([tenantId, resourceType, resourceId])
+  @@map("audit_events")
+}
+
+/// Transactional outbox: written with the domain change, relayed to queues.
+model OutboxEvent {
+  id            String    @id @default(uuid()) @db.Uuid
+  tenantId      String    @map("tenant_id") @db.Uuid
+  aggregateType String    @map("aggregate_type")
+  aggregateId   String    @map("aggregate_id")
+  eventType     String    @map("event_type")
+  payload       Json
+  occurredAt    DateTime  @default(now()) @map("occurred_at") @db.Timestamptz(6)
+  publishedAt   DateTime? @map("published_at") @db.Timestamptz(6)
+  attempts      Int       @default(0)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@index([publishedAt, occurredAt])
+  @@map("outbox_events")
+}
+
+model IdempotencyKey {
+  id            String            @id @default(uuid()) @db.Uuid
+  tenantId      String            @map("tenant_id") @db.Uuid
+  key           String
+  operation     String
+  fingerprint   String
+  status        IdempotencyStatus @default(in_progress)
+  responseRef   String?           @map("response_ref")
+  expiresAt     DateTime          @map("expires_at") @db.Timestamptz(6)
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  @@unique([tenantId, id])
+  @@unique([tenantId, key])
+  @@index([expiresAt])
+  @@map("idempotency_keys")
+}

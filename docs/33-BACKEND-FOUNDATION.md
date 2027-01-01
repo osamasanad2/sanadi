@@ -1,6 +1,8 @@
 # 33 — Backend Foundation (next phase, hosting later)
 
-Status: **design/contracts ready; no backend built, no hosting purchased.**
+Status: **contracts/schema/migration/tested core implemented in-repo
+(`backend/`, see `34-BACKEND-IMPLEMENTATION-READY.md`); no server deployed
+and no hosting purchased.**
 The static preview remains synthetic-data only. This document queues the
 first backend phase so it can start the day hosting is approved.
 
