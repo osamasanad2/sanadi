@@ -33,3 +33,22 @@ export function formatDate(value: string, locale: Locale): string {
     year: "numeric"
   }).format(new Date(value));
 }
+
+/**
+ * One Intl call derives weekday and calendar date from the same instant and
+ * time zone, so they can never disagree. The browser supplies its resolved
+ * IANA time zone unless a caller passes the office time zone explicitly.
+ */
+export function formatToday(
+  value: Date,
+  locale: Locale,
+  timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+): string {
+  return new Intl.DateTimeFormat(locale === "ar" ? "ar-u-nu-latn" : "en-GB", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone
+  }).format(value);
+}
