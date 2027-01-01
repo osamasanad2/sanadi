@@ -1,0 +1,515 @@
+"use client";
+
+import { useMemo, useState, type ChangeEvent, type FormEvent } from "react";
+import Link from "next/link";
+import * as XLSX from "xlsx";
+import { Avatar, Button, DemoNotice, EmptyState, PageHeading, StatusPill, TableFrame } from "@/components/ui";
+import { Icon } from "@/components/icon";
+import { demoClients, demoInvoices, demoTasks, employeeName, type DemoClient, type DemoInvoice } from "@/data/demo";
+import { useLocale } from "@/i18n/locale-context";
+import { formatDate, formatMoney } from "@/i18n/format";
+import type { MessageKey } from "@/i18n/messages";
+
+export type WorkspacePage =
+  | "dashboard" | "clients" | "clientDetail" | "registrations" | "registrationNew"
+  | "invoices" | "invoiceDetail" | "invoiceNew" | "imports" | "integrations"
+  | "tasks" | "reports" | "team" | "settings" | "assistant";
+
+function getClientName(client: DemoClient, locale: "ar" | "en") {
+  return locale === "ar" ? client.tradeName : client.tradeNameEn;
+}
+
+function getLegalName(client: DemoClient, locale: "ar" | "en") {
+  return locale === "ar" ? client.legalName : client.legalNameEn;
+}
+
+function getEmployeeName(key: DemoClient["ownerKey"], locale: "ar" | "en") {
+  return employeeName[key][locale];
+}
+
+function clientStatusKey(status: DemoClient["status"]): MessageKey {
+  if (status === "active") return "active";
+  if (status === "onboarding") return "onboarding";
+  return "needsReview";
+}
+
+function invoiceStatusKey(status: DemoInvoice["status"]): MessageKey {
+  if (status === "cleared") return "cleared";
+  if (status === "reported") return "reported";
+  if (status === "pending") return "pending";
+  if (status === "rejected") return "rejected";
+  return "draft";
+}
+
+function invoiceKindKey(kind: DemoInvoice["kind"]): MessageKey {
+  if (kind === "standard") return "standardInvoice";
+  if (kind === "simplified") return "simplifiedInvoice";
+  if (kind === "credit") return "creditNote";
+  return "debitNote";
+}
+
+function toneForInvoice(status: DemoInvoice["status"]): "success" | "warning" | "danger" | "info" | "neutral" {
+  if (status === "cleared" || status === "reported") return "success";
+  if (status === "pending") return "warning";
+  if (status === "rejected") return "danger";
+  return "neutral";
+}
+
+function toneForClient(status: DemoClient["status"]): "success" | "warning" | "danger" | "info" | "neutral" {
+  if (status === "active") return "success";
+  if (status === "review") return "warning";
+  return "info";
+}
+
+function DemoFooterNote({ t }: { t: (key: MessageKey) => string }) {
+  return <div className="demo-caption"><span className="online-dot" />{t("syntheticRecords")}</div>;
+}
+
+function Toast({ message, onClose }: { message: string; onClose: () => void }) {
+  return <div role="status" className="toast"><span className="toast-check"><Icon name="check" size={15} /></span><span>{message}</span><button className="icon-button" onClick={onClose} aria-label="Close"><Icon name="close" size={14} /></button></div>;
+}
+
+export function WorkspaceScreen({ page, entityId }: { page: WorkspacePage; entityId?: string }) {
+  const { locale, t } = useLocale();
+  const [toast, setToast] = useState("");
+  const notify = (message = t("operationSaved")) => setToast(message);
+  const closeToast = () => setToast("");
+
+  return (
+    <>
+      {page === "dashboard" && <DashboardPage notify={notify} />}
+      {page === "clients" && <ClientsPage notify={notify} />}
+      {page === "clientDetail" && <ClientDetailsPage clientId={entityId ?? demoClients[0].id} />}
+      {page === "registrations" && <RegistrationsPage />}
+      {page === "registrationNew" && <RegistrationFormPage notify={notify} />}
+      {page === "invoices" && <InvoicesPage />}
+      {page === "invoiceDetail" && <InvoiceDetailsPage invoiceId={entityId ?? demoInvoices[0].id} />}
+      {page === "invoiceNew" && <InvoiceFormPage notify={notify} />}
+      {page === "imports" && <ImportWizard />}
+      {page === "integrations" && <IntegrationsPage notify={notify} />}
+      {page === "tasks" && <TasksPage notify={notify} />}
+      {page === "reports" && <ReportsPage />}
+      {page === "team" && <TeamPage notify={notify} />}
+      {page === "settings" && <SettingsPage notify={notify} />}
+      {page === "assistant" && <AssistantPage />}
+      {toast && <Toast message={toast} onClose={closeToast} />}
+      <span className="screen-locale" aria-hidden="true">{locale}</span>
+    </>
+  );
+}
+
+function DashboardPage({ notify }: { notify: (message?: string) => void }) {
+  const { locale, t } = useLocale();
+  const chart = [
+    { day: locale === "ar" ? "الأحد" : "Sun", height: 36 },
+    { day: locale === "ar" ? "الإثنين" : "Mon", height: 58 },
+    { day: locale === "ar" ? "الثلاثاء" : "Tue", height: 46 },
+    { day: locale === "ar" ? "الأربعاء" : "Wed", height: 73 },
+    { day: locale === "ar" ? "الخميس" : "Thu", height: 52 },
+    { day: locale === "ar" ? "الجمعة" : "Fri", height: 84 },
+    { day: locale === "ar" ? "السبت" : "Sat", height: 65 }
+  ];
+
+  return (
+    <div className="page-stack">
+      <div className="welcome-row">
+        <div>
+          <div className="eyebrow welcome-eyebrow"><span className="online-dot" />{locale === "ar" ? "مساحة عمل المكتب" : "OFFICE WORKSPACE"}</div>
+          <h1>{t("greeting")} <span className="greeting-sun">✳</span></h1>
+          <p className="page-description">{t("dashboardIntro")}</p>
+        </div>
+        <div className="welcome-date"><Icon name="calendar" size={16} /><span>{locale === "ar" ? "الأحد، ٢٨ ديسمبر ٢٠٢٦" : "Sunday, 28 December 2026"}</span><span className="date-divider" /> <StatusPill label={t("demoData")} tone="info" dot={false} /></div>
+      </div>
+
+      <div className="dashboard-toolbar">
+        <div className="live-label"><span className="live-pulse" />{locale === "ar" ? "ملخص اليوم" : "TODAY'S BRIEF"}</div>
+        <div className="toolbar-right"><button className="toolbar-select">{t("thisMonth")}<Icon name="chevron" size={14} /></button><button className="icon-button compact" aria-label={t("filter")}><Icon name="filter" size={16} /></button></div>
+      </div>
+
+      <section className="metrics-grid" aria-label={locale === "ar" ? "مؤشرات المكتب" : "Office metrics"}>
+        <Metric title={t("activeClients")} value="48" change="+6.4%" trend="up" icon="building" tone="teal" caption={locale === "ar" ? "من أصل ٥٦ منشأة" : "of 56 clients"} />
+        <Metric title={t("invoicesToday")} value="126" change="+12.8%" trend="up" icon="receipt" tone="blue" caption={locale === "ar" ? "من ١١ منشأة" : "across 11 clients"} />
+        <Metric title={t("acceptedInvoices")} value="118" change="+8.2%" trend="up" icon="checkCircle" tone="green" caption={locale === "ar" ? "٩٣٫٧٪ من الإجمالي" : "93.7% of total"} />
+        <Metric title={t("pendingInvoices")} value="06" change={locale === "ar" ? "تحتاج متابعة" : "needs follow-up"} trend="flat" icon="clock" tone="gold" caption={locale === "ar" ? "أقدمها منذ ٣ ساعات" : "oldest is 3 hours"} />
+      </section>
+
+      <div className="dashboard-grid">
+        <section className="panel chart-panel">
+          <div className="panel-heading">
+            <div><div className="section-overline">{t("invoiceOverview")}</div><h2>{locale === "ar" ? "نشاط الفواتير" : "Invoice activity"}</h2></div>
+            <div className="panel-heading-tools"><span className="chart-legend"><i />{locale === "ar" ? "الفواتير المُعالجة" : "Processed invoices"}</span><button className="icon-button compact" aria-label={t("actions")}><Icon name="more" /></button></div>
+          </div>
+          <div className="chart-total"><strong>842</strong><span>{locale === "ar" ? "فاتورة خلال آخر ٧ أيام" : "invoices over the last 7 days"}</span><span className="positive-change"><Icon name="trend" size={14} /> 12.4%</span></div>
+          <div className="bar-chart" role="img" aria-label={locale === "ar" ? "رسم نشاط الفواتير لسبعة أيام" : "Invoice activity chart for seven days"}>
+            {chart.map((item) => <div className="chart-column" key={item.day}><div className="bar-track"><span style={{ height: `${item.height}%` }} /></div><small>{item.day}</small></div>)}
+          </div>
+          <div className="chart-axis"><span>0</span><span>50</span><span>100</span><span>150</span></div>
+        </section>
+
+        <section className="panel alerts-panel">
+          <div className="panel-heading">
+            <div><div className="section-overline">{locale === "ar" ? "تحتاج انتباهك" : "NEEDS YOUR ATTENTION"}</div><h2>{t("registrationAlerts")}</h2></div>
+            <span className="counter-badge">03</span>
+          </div>
+          <div className="alert-list">
+            <AlertItem icon="calendar" tone="amber" title={locale === "ar" ? "تسجيل ضريبي ينتهي قريبًا" : "Registration expiring soon"} description={locale === "ar" ? "مؤسسة السهل للتجارة · خلال ١٢ يومًا" : "Al-Sahl Trading · in 12 days"} />
+            <AlertItem icon="file" tone="red" title={locale === "ar" ? "مستند تسجيل ناقص" : "Registration document missing"} description={locale === "ar" ? "أفق للاستشارات · مطلوب للمراجعة" : "Ofuq Consulting · needed for review"} />
+            <AlertItem icon="receipt" tone="blue" title={locale === "ar" ? "فاتورة بانتظار رد الجهة" : "Invoice awaiting authority response"} description={locale === "ar" ? "نجد للتوريدات · منذ ٣ ساعات" : "Najd Supplies · 3 hours ago"} />
+          </div>
+          <Link className="panel-text-link" href="/tasks/">{t("reviewTasks")}<Icon name="arrow" size={14} /></Link>
+        </section>
+      </div>
+
+      <div className="dashboard-bottom-grid">
+        <section className="panel activity-panel">
+          <div className="panel-heading">
+            <div><div className="section-overline">{locale === "ar" ? "آخر ما حدث" : "LATEST UPDATES"}</div><h2>{t("recentActivity")}</h2></div>
+            <Link className="text-link" href="/tasks/">{t("viewActivity")}<Icon name="arrow" size={13} /></Link>
+          </div>
+          <div className="activity-feed">
+            <ActivityItem color="teal" title={locale === "ar" ? "تمت إضافة فاتورة جديدة" : "New invoice added"} detail={locale === "ar" ? "مدار للحلول · INV-2026-24031" : "Madar Solutions · INV-2026-24031"} time={locale === "ar" ? "قبل ١٨ دقيقة" : "18 min ago"} />
+            <ActivityItem color="blue" title={locale === "ar" ? "اكتملت مراجعة تسجيل ضريبي" : "Tax registration review completed"} detail={locale === "ar" ? "ركن كافيه · تسجيل ضريبة القيمة المضافة" : "Rukn Cafe · VAT registration"} time={locale === "ar" ? "قبل ساعة" : "1 hour ago"} />
+            <ActivityItem color="gold" title={locale === "ar" ? "تم إسناد منشأة إلى منى" : "Client assigned to Mona"} detail={locale === "ar" ? "أطياف للخدمات · بواسطة أسامة سند" : "Atyaf Services · by Osama Sanad"} time={locale === "ar" ? "قبل ٣ ساعات" : "3 hours ago"} />
+          </div>
+        </section>
+        <section className="panel quick-panel">
+          <div className="panel-heading"><div><div className="section-overline">{locale === "ar" ? "ابدأ من هنا" : "GET STARTED"}</div><h2>{t("quickActions")}</h2></div></div>
+          <div className="quick-actions">
+            <QuickAction icon="building" label={t("addClient")} href="/clients/" />
+            <QuickAction icon="receipt" label={t("createInvoice")} href="/invoices/new/" />
+            <QuickAction icon="upload" label={t("importExcel")} href="/imports/" />
+            <QuickAction icon="check" label={t("reviewTasks")} href="/tasks/" />
+          </div>
+          <button className="insights-strip" onClick={() => notify(locale === "ar" ? "تنبيه: ملخص الذكاء الاصطناعي غير متصل." : "Note: AI briefing is not connected.")}>
+            <span className="insights-spark"><Icon name="spark" size={17} /></span><span><strong>{locale === "ar" ? "ملخص المكتب الذكي" : "AI office briefing"}</strong><small>{locale === "ar" ? "ميزة تجريبية — المساعد غير متصل" : "Preview only — assistant disconnected"}</small></span><Icon name="arrow" size={14} />
+          </button>
+        </section>
+      </div>
+      <DemoFooterNote t={t} />
+    </div>
+  );
+}
+
+function Metric({ title, value, change, trend, icon, tone, caption }: { title: string; value: string; change: string; trend: "up" | "flat"; icon: "building" | "receipt" | "checkCircle" | "clock"; tone: "teal" | "blue" | "green" | "gold"; caption: string }) {
+  return <div className="metric-panel"><div className={`metric-icon metric-${tone}`}><Icon name={icon} size={19} /></div><div className="metric-content"><div className="metric-label">{title}</div><div className="metric-value">{value}<span className={`metric-change ${trend === "up" ? "change-up" : "change-flat"}`}>{trend === "up" && <Icon name="trend" size={12} />}{change}</span></div><div className="metric-caption">{caption}</div></div><span className="metric-spark" aria-hidden="true"><i /><i /><i /><i /><i /></span></div>;
+}
+
+function AlertItem({ icon, tone, title, description }: { icon: "calendar" | "file" | "receipt"; tone: "amber" | "red" | "blue"; title: string; description: string }) {
+  return <div className="alert-item"><span className={`alert-icon alert-${tone}`}><Icon name={icon} size={16} /></span><div className="alert-copy"><strong>{title}</strong><small>{description}</small></div><Icon name="chevron" className="alert-chevron" size={15} /></div>;
+}
+
+function ActivityItem({ color, title, detail, time }: { color: "teal" | "blue" | "gold"; title: string; detail: string; time: string }) {
+  return <div className="activity-item"><span className={`activity-marker marker-${color}`} /><div className="activity-copy"><strong>{title}</strong><small>{detail}</small></div><time>{time}</time></div>;
+}
+
+function QuickAction({ icon, label, href }: { icon: "building" | "receipt" | "upload" | "check"; label: string; href: string }) {
+  return <Link className="quick-action" href={href}><span><Icon name={icon} size={17} /></span><strong>{label}</strong><Icon name="arrow" size={14} /></Link>;
+}
+
+function ClientsPage({ notify }: { notify: (message?: string) => void }) {
+  const { locale, t } = useLocale();
+  const [query, setQuery] = useState("");
+  const [status, setStatus] = useState("all");
+  const [selected, setSelected] = useState<string | null>(null);
+  const visibleClients = useMemo(() => demoClients.filter((client) => {
+    const name = `${getClientName(client, locale)} ${getLegalName(client, locale)} ${client.taxNumber}`.toLocaleLowerCase(locale);
+    const matches = name.includes(query.toLocaleLowerCase(locale));
+    return matches && (status === "all" || client.status === status);
+  }), [locale, query, status]);
+
+  return <div className="page-stack">
+    <PageHeading eyebrow={locale === "ar" ? "إدارة العملاء" : "CLIENT OPERATIONS"} title={t("clientDirectory")} description={t("clientSubtitle")} actions={<Button icon="plus" onClick={() => notify(locale === "ar" ? "إنشاء منشأة متاح بعد ربط الواجهة بالخلفية." : "Client creation will be available after backend integration.")}>{t("newClient")}</Button>} />
+    <DemoNotice>{t("syntheticRecords")}</DemoNotice>
+    <div className="toolbar-panel">
+      <div className="table-search"><Icon name="search" size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={locale === "ar" ? "ابحث بالاسم أو الرقم الضريبي..." : "Search name or tax number..."} /></div>
+      <div className="toolbar-controls"><select aria-label={t("status")} value={status} onChange={(event) => setStatus(event.target.value)}><option value="all">{t("allStatuses")}</option><option value="active">{t("active")}</option><option value="onboarding">{t("onboarding")}</option><option value="review">{t("needsReview")}</option></select><button className="filter-button"><Icon name="filter" size={15} />{t("filter")}</button><div className="view-toggle"><button className="view-toggle-active" aria-label={locale === "ar" ? "عرض الجدول" : "Table view"}><Icon name="grid" size={15} /></button><button aria-label={locale === "ar" ? "عرض القائمة" : "List view"}><Icon name="menu" size={15} /></button></div></div>
+    </div>
+    <section className="panel data-panel">
+      <div className="table-meta"><div><strong>{t("allClients")}</strong><span className="table-total">{visibleClients.length} {locale === "ar" ? "منشآت" : "clients"}</span></div><button className="icon-button compact" aria-label={t("actions")}><Icon name="more" /></button></div>
+      <TableFrame><thead><tr><th>{t("client")}</th><th>{t("taxNumber")}</th><th>{t("industry")}</th><th>{t("assignedTo")}</th><th>{t("status")}</th><th>{t("lastActivity")}</th><th><span className="sr-only">{t("actions")}</span></th></tr></thead><tbody>
+        {visibleClients.map((client) => <tr key={client.id}>
+          <td><Link className="client-cell" href={`/clients/${client.id}/`}><Avatar name={getClientName(client, locale)} color={client.id === "c-1002" ? "gold" : client.id === "c-1003" ? "violet" : "teal"} small /><span><strong>{getClientName(client, locale)}</strong><small>{getLegalName(client, locale)}</small></span></Link></td>
+          <td className="mono-cell">{client.taxNumber}</td><td>{locale === "ar" ? client.industry : industryEnglish(client.industry)}</td>
+          <td><span className="assigned-cell"><Avatar name={getEmployeeName(client.ownerKey, locale)} small />{getEmployeeName(client.ownerKey, locale)}</span></td>
+          <td><StatusPill label={t(clientStatusKey(client.status))} tone={toneForClient(client.status)} /></td>
+          <td className="muted-cell">{client.activity}</td><td><button className="icon-button row-more" aria-label={t("actions")} onClick={() => setSelected(selected === client.id ? null : client.id)}><Icon name="more" size={17} /></button>{selected === client.id && <div className="row-menu"><Link href={`/clients/${client.id}/`} onClick={() => setSelected(null)}>{t("viewDetails")}</Link><button onClick={() => { setSelected(null); notify(locale === "ar" ? "تم فتح إجراء تجريبي." : "Demo action opened."); }}>{locale === "ar" ? "تعيين مسؤول" : "Assign owner"}</button></div>}</td>
+        </tr>)}
+      </tbody></TableFrame>
+      {!visibleClients.length && <EmptyState title={t("noResults")} description={locale === "ar" ? "جرّب تغيير البحث أو عامل التصفية." : "Try a different search or filter."} />}
+      <div className="table-footer"><span>{locale === "ar" ? "عرض" : "Showing"} 1–{visibleClients.length} {locale === "ar" ? "من" : "of"} {visibleClients.length}</span><div><button disabled>‹</button><button className="pagination-current">1</button><button disabled>›</button></div></div>
+    </section>
+  </div>;
+}
+
+function industryEnglish(industry: string) {
+  const map: Record<string, string> = { "تقنية المعلومات": "Technology", "تجارة الجملة": "Wholesale", "الضيافة والمطاعم": "Hospitality", "خدمات مهنية": "Professional services", "تجزئة": "Retail", "خدمات أعمال": "Business services" };
+  return map[industry] ?? industry;
+}
+
+function ClientDetailsPage({ clientId }: { clientId: string }) {
+  const { locale, t } = useLocale();
+  const client = demoClients.find((item) => item.id === clientId) ?? demoClients[0];
+  return <div className="page-stack">
+    <Link className="back-link" href="/clients/"><Icon name="arrow" size={14} />{t("backToClients")}</Link>
+    <div className="client-hero panel">
+      <div className="client-hero-main"><Avatar name={getClientName(client, locale)} color="teal" /><div><div className="hero-title-line"><h1>{getClientName(client, locale)}</h1><StatusPill label={t("active")} tone="success" /></div><p>{getLegalName(client, locale)} <span className="hero-separator">·</span> {client.city}, {locale === "ar" ? "السعودية" : "Saudi Arabia"}</p><div className="hero-meta"><span><Icon name="building" size={14} />{locale === "ar" ? "منشأة عميلة" : "Client organization"}</span><span><Icon name="clock" size={14} />{locale === "ar" ? "انضمت قبل ٨ أشهر" : "Client for 8 months"}</span><span className="mono-cell">{client.taxNumber}</span></div></div></div>
+      <div className="client-hero-actions"><Button kind="secondary" icon="edit">{locale === "ar" ? "تعديل الملف" : "Edit profile"}</Button><button className="icon-button" aria-label={t("actions")}><Icon name="more" /></button></div>
+    </div>
+    <div className="client-stat-row"><MiniStat label={t("branches")} value="03" icon="building" /><MiniStat label={t("registrationsCount")} value="02" icon="shield" /><MiniStat label={t("invoices")} value="1,284" icon="receipt" /><MiniStat label={t("documents")} value="12" icon="file" /></div>
+    <div className="subnav-tabs"><button className="tab-active">{t("overview")}</button><button>{t("registrations")}</button><button>{t("invoices")}</button><button>{t("documents")}</button><button>{t("activity")}</button></div>
+    <div className="details-grid">
+      <section className="panel detail-card"><div className="panel-heading"><div><div className="section-overline">{locale === "ar" ? "بيانات المنشأة" : "ORGANIZATION DETAILS"}</div><h2>{t("clientProfile")}</h2></div><button className="icon-button compact" aria-label={t("actions")}><Icon name="edit" size={16} /></button></div><dl className="detail-list"><Detail label={t("legalName")} value={getLegalName(client, locale)} /><Detail label={t("commercialName")} value={getClientName(client, locale)} /><Detail label={t("country")} value={locale === "ar" ? "المملكة العربية السعودية" : "Saudi Arabia"} /><Detail label={t("industry")} value={locale === "ar" ? client.industry : industryEnglish(client.industry)} /><Detail label={locale === "ar" ? "البريد الإلكتروني" : "Email"} value="accounts@madar.example" /><Detail label={locale === "ar" ? "رقم التواصل" : "Phone"} value="+966 11 000 0000" /></dl></section>
+      <section className="panel detail-card"><div className="panel-heading"><div><div className="section-overline">{locale === "ar" ? "ملفات الفوترة" : "E-INVOICING PROFILES"}</div><h2>{t("registrationsTitle")}</h2></div><Link className="icon-button compact" href="/registrations/"><Icon name="arrow" size={16} /></Link></div><div className="registration-summary"><span className="integration-mark">SA</span><div><strong>{locale === "ar" ? "تسجيل ضريبة القيمة المضافة" : "VAT registration"}</strong><small>{locale === "ar" ? "الكيان الرئيسي · فرع الرياض" : "Primary entity · Riyadh branch"}</small></div><StatusPill label={t("complete")} tone="success" /></div><div className="registration-summary"><span className="integration-mark integration-mark-muted">SA</span><div><strong>{locale === "ar" ? "ملف فوترة مبسطة" : "Simplified invoicing profile"}</strong><small>{locale === "ar" ? "٣ وحدات إصدار" : "3 EGS units"}</small></div><StatusPill label={t("complete")} tone="success" /></div><Link className="panel-text-link" href="/registrations/new/">{t("addRegistration")}<Icon name="arrow" size={14} /></Link></section>
+    </div>
+  </div>;
+}
+
+function MiniStat({ label, value, icon }: { label: string; value: string; icon: "building" | "shield" | "receipt" | "file" | "calendar" | "alert" | "checkCircle" | "users" | "mail" }) {
+  return <div className="mini-stat"><span className="mini-stat-icon"><Icon name={icon} size={16} /></span><span><small>{label}</small><strong>{value}</strong></span></div>;
+}
+function Detail({ label, value }: { label: string; value: string }) {
+  return <div><dt>{label}</dt><dd>{value}</dd></div>;
+}
+
+type Registration = { id: string; clientId: string; entity: string; country: string; number: string; type: MessageKey; authority: string; end: string; state: "complete" | "expiringSoon" | "suspended"; branch: string };
+const registrations: Registration[] = [
+  { id: "TR-1028", clientId: "c-1001", entity: "مدار التقنية المحدودة", country: "SA", number: "310245678900003", type: "vat", authority: "ZATCA", end: "2027-01-26T00:00:00Z", state: "expiringSoon", branch: "الرياض + ٢" },
+  { id: "TR-1027", clientId: "c-1003", entity: "ركن الضيافة المحدودة", country: "SA", number: "310198765400003", type: "vat", authority: "ZATCA", end: "2028-04-18T00:00:00Z", state: "complete", branch: "جميع الفروع" },
+  { id: "TR-1026", clientId: "c-1005", entity: "السهل للتجارة", country: "SA", number: "310887766500003", type: "vat", authority: "ZATCA", end: "2027-02-10T00:00:00Z", state: "complete", branch: "مكة + ٣" },
+  { id: "TR-1025", clientId: "c-1002", entity: "نجد للتوريدات", country: "SA", number: "310067894500003", type: "vat", authority: "ZATCA", end: "2027-06-30T00:00:00Z", state: "suspended", branch: "جدة" }
+];
+
+function RegistrationsPage() {
+  const { locale, t } = useLocale();
+  const [country, setCountry] = useState("all");
+  return <div className="page-stack">
+    <PageHeading eyebrow={locale === "ar" ? "الامتثال والملفات" : "COMPLIANCE & PROFILES"} title={t("registrationsTitle")} description={t("registrationsSubtitle")} actions={<Button href="/registrations/new/" icon="plus">{t("addRegistration")}</Button>} />
+    <DemoNotice>{t("syntheticRecords")}</DemoNotice>
+    <div className="registration-summary-strip"><div><span className="summary-count count-green">31</span><span>{t("complete")}</span></div><div><span className="summary-count count-amber">04</span><span>{t("expiringSoon")}</span></div><div><span className="summary-count count-red">02</span><span>{t("needsReview")}</span></div><div className="summary-strip-action"><span className="alert-icon alert-amber"><Icon name="alert" size={15} /></span><span>{locale === "ar" ? "تسجيلان يتطلبان إجراءً هذا الشهر" : "2 registrations need action this month"}</span></div></div>
+    <section className="panel data-panel">
+      <div className="table-meta"><div><strong>{locale === "ar" ? "كل التسجيلات" : "All registrations"}</strong><span className="table-total">37 {locale === "ar" ? "تسجيلًا" : "records"}</span></div><div className="toolbar-controls"><select aria-label={t("country")} value={country} onChange={(event) => setCountry(event.target.value)}><option value="all">{locale === "ar" ? "كل الدول" : "All countries"}</option><option value="SA">{locale === "ar" ? "السعودية" : "Saudi Arabia"}</option><option value="EG" disabled>{locale === "ar" ? "مصر (بحث فقط)" : "Egypt (research only)"}</option></select><button className="filter-button"><Icon name="filter" size={15} />{t("filter")}</button></div></div>
+      <TableFrame><thead><tr><th>{t("client")}</th><th>{t("legalEntity")}</th><th>{t("taxNumber")}</th><th>{t("taxType")}</th><th>{t("branchScope")}</th><th>{t("expiryDate")}</th><th>{t("reviewStatus")}</th></tr></thead><tbody>{registrations.filter((item) => country === "all" || item.country === country).map((item) => { const client = demoClients.find((candidate) => candidate.id === item.clientId) ?? demoClients[0]; const tone = item.state === "complete" ? "success" : item.state === "expiringSoon" ? "warning" : "danger"; return <tr key={item.id}><td><Link className="table-link" href={`/clients/${client.id}/`}>{getClientName(client, locale)}</Link></td><td>{locale === "ar" ? item.entity : getLegalName(client, locale)}</td><td className="mono-cell">{item.number}</td><td>{t(item.type)} <span className="country-code">{item.authority}</span></td><td>{item.branch}</td><td>{formatDate(item.end, locale)}</td><td><StatusPill label={t(item.state)} tone={tone} /></td></tr>; })}</tbody></TableFrame>
+      <div className="table-footer"><span>{locale === "ar" ? "عرض ٤ من ٣٧ تسجيلًا" : "Showing 4 of 37 registrations"}</span><div><button disabled>‹</button><button className="pagination-current">1</button><button>2</button><button>3</button><button disabled>›</button></div></div>
+    </section>
+  </div>;
+}
+
+function RegistrationFormPage({ notify }: { notify: (message?: string) => void }) {
+  const { locale, t } = useLocale();
+  const [country, setCountry] = useState("SA");
+  const [saved, setSaved] = useState(false);
+  const submit = (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); setSaved(true); notify(locale === "ar" ? "حُفظت مسودة التسجيل محليًا." : "Registration draft saved locally."); };
+  return <div className="page-stack">
+    <Link className="back-link" href="/registrations/"><Icon name="arrow" size={14} />{t("registrationsTitle")}</Link>
+    <PageHeading eyebrow={locale === "ar" ? "تسجيل جديد" : "NEW REGISTRATION"} title={t("addTaxRegistration")} description={t("registrationFormIntro")} />
+    <DemoNotice>{locale === "ar" ? "حقول العرض التوضيحي لا تُرسل إلى جهة ضريبية." : "Preview fields are not sent to a tax authority."}</DemoNotice>
+    <form className="form-layout" onSubmit={submit}>
+      <section className="panel form-section"><div className="form-section-head"><span className="form-step">01</span><div><h2>{locale === "ar" ? "نطاق التسجيل" : "Registration scope"}</h2><p>{locale === "ar" ? "حدّد المنشأة والكيان والدولة المرتبطة بالتسجيل." : "Choose the client, legal entity, and registration country."}</p></div></div>
+        <div className="form-grid"><label>{t("client")}<select required defaultValue=""><option value="" disabled>{t("selectClient")}</option>{demoClients.map((client) => <option key={client.id} value={client.id}>{getClientName(client, locale)}</option>)}</select></label><label>{t("legalEntity")}<select required defaultValue=""><option value="" disabled>{t("selectEntity")}</option><option>مدار التقنية المحدودة</option><option>مدار للتجارة</option></select></label><label>{t("country")}<select value={country} onChange={(event) => setCountry(event.target.value)}><option value="SA">{locale === "ar" ? "المملكة العربية السعودية" : "Saudi Arabia"}</option><option value="EG">{locale === "ar" ? "مصر — حزمة قيد البحث" : "Egypt — research pack"}</option></select></label><label>{t("taxType")}<select><option>{t("vat")}</option><option>{t("incomeTax")}</option></select></label></div>
+        {country === "EG" && <div className="inline-alert"><Icon name="info" size={16} /><span>{locale === "ar" ? "حزمة مصر غير متصلة. لا تُستخدم هذه البيانات للإرسال." : "Egypt pack is not connected. This data cannot be submitted."}</span></div>}
+      </section>
+      <section className="panel form-section"><div className="form-section-head"><span className="form-step">02</span><div><h2>{locale === "ar" ? "بيانات التسجيل" : "Registration details"}</h2><p>{locale === "ar" ? "أضف الرقم والتواريخ ونطاق الفروع." : "Add the number, dates, and branch scope."}</p></div></div>
+        <div className="form-grid"><label>{t("registrationNumber")}<input required placeholder={locale === "ar" ? "أدخل الرقم كما يظهر في المستند" : "Enter the number as shown on the document"} /></label><label>{t("authority")}<input readOnly value={country === "SA" ? "ZATCA" : "ETA — research only"} /></label><label>{t("effectiveDate")}<input type="date" /></label><label>{t("expiryDate")}<input type="date" /></label><label className="field-wide">{t("branchScope")}<select><option>{locale === "ar" ? "جميع الفروع" : "All branches"}</option><option>{locale === "ar" ? "اختيار فروع محددة" : "Select specific branches"}</option></select></label></div>
+      </section>
+      <section className="panel form-section"><div className="form-section-head"><span className="form-step">03</span><div><h2>{locale === "ar" ? "ملف الفوترة والوثائق" : "E-invoicing profile & documents"}</h2><p>{locale === "ar" ? "اربط ملف الفوترة وأضف مرجع المستند." : "Link a profile and add a document reference."}</p></div></div>
+        <div className="form-grid"><label>{t("profileType")}<select><option>{locale === "ar" ? "ملف فوترة إلكترونية" : "E-invoicing profile"}</option><option>{locale === "ar" ? "لم يتم التحديد" : "Not selected"}</option></select></label><label>{t("contactEmail")}<input type="email" placeholder="finance@example.com" /></label><label className="field-wide">{t("documentReference")}<button type="button" className="file-reference" onClick={() => notify(locale === "ar" ? "مرفقات المستندات غير مفعّلة في العرض." : "Document uploads are not active in this preview.")}><Icon name="paperclip" size={15} />{locale === "ar" ? "إرفاق مستند مرجعي" : "Attach a document reference"}<span>{locale === "ar" ? "غير متصل" : "Not connected"}</span></button></label></div>
+      </section>
+      <div className="form-actions"><Button href="/registrations/" kind="secondary">{t("cancel")}</Button><Button type="submit" kind="secondary">{t("saveDraft")}</Button><Button type="submit" icon="arrow">{saved ? t("complete") : t("submitReview")}</Button></div>
+    </form>
+  </div>;
+}
+
+function InvoicesPage() {
+  const { locale, t } = useLocale();
+  const [query, setQuery] = useState("");
+  const [status, setStatus] = useState("all");
+  const visible = useMemo(() => demoInvoices.filter((invoice) => {
+    const client = demoClients.find((item) => item.id === invoice.clientId) ?? demoClients[0];
+    return `${invoice.number} ${getClientName(client, locale)}`.toLowerCase().includes(query.toLowerCase()) && (status === "all" || invoice.status === status);
+  }), [locale, query, status]);
+  return <div className="page-stack">
+    <PageHeading eyebrow={locale === "ar" ? "إدارة المستندات" : "DOCUMENT OPERATIONS"} title={t("invoicesTitle")} description={t("invoicesSubtitle")} actions={<Button href="/invoices/new/" icon="plus">{t("createInvoice")}</Button>} />
+    <DemoNotice>{t("noLiveConnection")} · {t("syntheticRecords")}</DemoNotice>
+    <div className="invoice-overview-strip"><div><span className="invoice-strip-icon strip-teal"><Icon name="receipt" size={16} /></span><span><small>{locale === "ar" ? "إجمالي المستندات" : "Total documents"}</small><strong>1,284</strong></span></div><div><span className="invoice-strip-icon strip-green"><Icon name="checkCircle" size={16} /></span><span><small>{t("acceptedInvoices")}</small><strong>1,196</strong></span></div><div><span className="invoice-strip-icon strip-amber"><Icon name="clock" size={16} /></span><span><small>{t("pendingInvoices")}</small><strong>42</strong></span></div><div><span className="invoice-strip-icon strip-red"><Icon name="alert" size={16} /></span><span><small>{t("rejectedInvoices")}</small><strong>18</strong></span></div></div>
+    <section className="panel data-panel"><div className="table-meta"><div><strong>{locale === "ar" ? "كل الفواتير" : "All invoices"}</strong><span className="table-total">{visible.length} {locale === "ar" ? "مستندات ظاهرة" : "shown"}</span></div><div className="table-meta-actions"><div className="table-search compact-search"><Icon name="search" size={15} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={locale === "ar" ? "بحث..." : "Search..."} /></div><select aria-label={t("submissionStatus")} value={status} onChange={(event) => setStatus(event.target.value)}><option value="all">{t("allStatuses")}</option><option value="cleared">{t("cleared")}</option><option value="reported">{t("reported")}</option><option value="pending">{t("pending")}</option><option value="rejected">{t("rejected")}</option><option value="draft">{t("draft")}</option></select><button className="filter-button"><Icon name="download" size={15} />{locale === "ar" ? "تصدير" : "Export"}</button></div></div>
+      <TableFrame><thead><tr><th>{t("invoiceNumber")}</th><th>{t("client")}</th><th>{t("invoiceType")}</th><th>{t("invoiceDate")}</th><th>{t("amount")}</th><th>{t("tax")}</th><th>{t("submissionStatus")}</th><th>{t("authorityResponse")}</th></tr></thead><tbody>{visible.map((invoice) => { const client = demoClients.find((item) => item.id === invoice.clientId) ?? demoClients[0]; return <tr key={invoice.id}><td><Link className="table-link mono-cell" href={`/invoices/${invoice.id}/`}>{invoice.number}</Link></td><td><Link className="client-cell table-client-link" href={`/clients/${client.id}/`}><Avatar name={getClientName(client, locale)} small color="teal" /><span><strong>{getClientName(client, locale)}</strong></span></Link></td><td>{t(invoiceKindKey(invoice.kind))}</td><td>{formatDate(invoice.date, locale)}</td><td className="amount-cell">{formatMoney(invoice.amount, locale)}</td><td className="muted-cell">{formatMoney(invoice.tax, locale)}</td><td><StatusPill label={t(invoiceStatusKey(invoice.status))} tone={toneForInvoice(invoice.status)} /></td><td className={invoice.status === "rejected" ? "response-error" : "muted-cell"}>{locale === "ar" ? invoice.response : responseEnglish(invoice.status)}</td></tr>; })}</tbody></TableFrame>
+      {!visible.length && <EmptyState title={t("noResults")} description={locale === "ar" ? "لا توجد فواتير تطابق هذا البحث." : "No invoices match this search."} />}
+      <div className="table-footer"><span>{locale === "ar" ? "عرض" : "Showing"} {visible.length} {locale === "ar" ? "من ١٬٢٨٤ فاتورة" : "of 1,284 invoices"}</span><div><button disabled>‹</button><button className="pagination-current">1</button><button>2</button><button>3</button><button disabled>›</button></div></div>
+    </section>
+  </div>;
+}
+
+function responseEnglish(status: DemoInvoice["status"]) {
+  const labels: Record<DemoInvoice["status"], string> = { cleared: "Cleared", reported: "Reported", pending: "Awaiting response", rejected: "Review required", draft: "Not submitted" };
+  return labels[status];
+}
+
+function InvoiceDetailsPage({ invoiceId }: { invoiceId: string }) {
+  const { locale, t } = useLocale();
+  const invoice = demoInvoices.find((item) => item.id === invoiceId) ?? demoInvoices[0];
+  const client = demoClients.find((item) => item.id === invoice.clientId) ?? demoClients[0];
+  return <div className="page-stack">
+    <Link className="back-link" href="/invoices/"><Icon name="arrow" size={14} />{t("invoicesTitle")}</Link>
+    <div className="invoice-detail-hero panel"><div><div className="eyebrow">{t("invoiceDetails")}</div><div className="invoice-title-line"><h1 className="mono-title">{invoice.number}</h1><StatusPill label={t("cleared")} tone="success" /></div><p>{getClientName(client, locale)} <span className="hero-separator">·</span> {formatDate(invoice.date, locale)}</p></div><div className="invoice-detail-actions"><Button kind="secondary" icon="download">{locale === "ar" ? "تنزيل PDF" : "Download PDF"}</Button><button className="icon-button" aria-label={t("actions")}><Icon name="more" /></button></div></div>
+    <DemoNotice>{locale === "ar" ? "حالة الفاتورة معروضة من بيانات اصطناعية ولا تمثل اتصالًا بالهيئة." : "Invoice status uses synthetic data and does not represent an authority connection."}</DemoNotice>
+    <div className="details-grid invoice-details-grid"><section className="panel detail-card"><div className="panel-heading"><div><div className="section-overline">{locale === "ar" ? "معلومات المستند" : "DOCUMENT INFORMATION"}</div><h2>{t("invoiceDetails")}</h2></div></div><dl className="detail-list"><Detail label={t("client")} value={getLegalName(client, locale)} /><Detail label={t("invoiceType")} value={t(invoiceKindKey(invoice.kind))} /><Detail label={t("invoiceDate")} value={formatDate(invoice.date, locale)} /><Detail label={t("country")} value={locale === "ar" ? "السعودية" : "Saudi Arabia"} /><Detail label={t("taxNumber")} value={client.taxNumber} /><Detail label={locale === "ar" ? "معرّف الجهة" : "Authority reference"} value="DEMO-REF-2026-001" /></dl></section>
+      <section className="panel detail-card"><div className="panel-heading"><div><div className="section-overline">{locale === "ar" ? "ملخص المبالغ" : "AMOUNT SUMMARY"}</div><h2>{locale === "ar" ? "الإجمالي" : "Totals"}</h2></div></div><div className="amount-summary"><div><span>{locale === "ar" ? "المجموع قبل الضريبة" : "Subtotal"}</span><strong>{formatMoney(invoice.amount - invoice.tax, locale)}</strong></div><div><span>{t("tax")}</span><strong>{formatMoney(invoice.tax, locale)}</strong></div><div className="amount-total"><span>{locale === "ar" ? "الإجمالي شامل الضريبة" : "Total including tax"}</span><strong>{formatMoney(invoice.amount, locale)}</strong></div></div><div className="response-card response-ok"><Icon name="checkCircle" size={17} /><div><strong>{locale === "ar" ? "تم التخليص" : "Cleared"}</strong><small>{locale === "ar" ? "استجابة تجريبية مؤرشفة · ٢٨ ديسمبر ٢٠٢٦" : "Synthetic archived response · 28 Dec 2026"}</small></div></div></section>
+    </div>
+    <section className="panel timeline-panel"><div className="panel-heading"><div><div className="section-overline">{locale === "ar" ? "سجل دورة الحياة" : "LIFECYCLE HISTORY"}</div><h2>{locale === "ar" ? "العمليات" : "Events"}</h2></div></div><div className="timeline"><TimelineItem title={locale === "ar" ? "تم التخليص" : "Cleared"} detail={locale === "ar" ? "بيانات توضيحية فقط — لا يوجد اتصال مباشر." : "Illustrative record only — no live connection."} time="28 Dec 2026 · 09:21" done /><TimelineItem title={locale === "ar" ? "تم إرسال المستند" : "Document submitted"} detail={locale === "ar" ? "عملية إرسال تجريبية." : "Synthetic submission event."} time="28 Dec 2026 · 09:20" done /><TimelineItem title={locale === "ar" ? "تم إنشاء المسودة" : "Draft created"} detail={locale === "ar" ? "بواسطة منى أحمد" : "By Mona Ahmed"} time="28 Dec 2026 · 09:14" done /></div></section>
+  </div>;
+}
+
+function TimelineItem({ title, detail, time, done }: { title: string; detail: string; time: string; done?: boolean }) {
+  return <div className="timeline-item"><span className={`timeline-dot ${done ? "timeline-done" : ""}`}>{done && <Icon name="check" size={11} />}</span><div><strong>{title}</strong><small>{detail}</small></div><time>{time}</time></div>;
+}
+
+function InvoiceFormPage({ notify }: { notify: (message?: string) => void }) {
+  const { locale, t } = useLocale();
+  const [type, setType] = useState("standard");
+  const [lineCount, setLineCount] = useState(1);
+  const [saved, setSaved] = useState(false);
+  const submit = (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); setSaved(true); notify(locale === "ar" ? "حُفظت مسودة الفاتورة محليًا." : "Invoice draft saved locally."); };
+  return <div className="page-stack">
+    <Link className="back-link" href="/invoices/"><Icon name="arrow" size={14} />{t("invoicesTitle")}</Link>
+    <PageHeading eyebrow={locale === "ar" ? "فاتورة جديدة" : "NEW DOCUMENT"} title={t("createNewInvoice")} description={t("invoiceFormIntro")} />
+    <DemoNotice>{t("taxNotCalculated")} · {t("noLiveConnection")}</DemoNotice>
+    <form className="invoice-create-layout" onSubmit={submit}>
+      <div className="form-layout"><section className="panel form-section"><div className="form-section-head"><span className="form-step">01</span><div><h2>{locale === "ar" ? "بيانات الفاتورة" : "Invoice details"}</h2><p>{locale === "ar" ? "حدد المنشأة ونوع المستند." : "Choose the client and document type."}</p></div></div><div className="form-grid"><label>{t("client")}<select required defaultValue=""><option value="" disabled>{t("selectClient")}</option>{demoClients.map((client) => <option key={client.id}>{getClientName(client, locale)}</option>)}</select></label><label>{t("invoiceKind")}<select value={type} onChange={(event) => setType(event.target.value)}><option value="standard">{t("standardInvoice")}</option><option value="simplified">{t("simplifiedInvoice")}</option><option value="credit">{t("creditNote")}</option><option value="debit">{t("debitNote")}</option></select></label><label>{t("invoiceDate")}<input type="date" defaultValue="2026-12-28" /></label><label>{t("currency")}<select><option>SAR — Saudi Riyal</option><option>EGP — Egyptian Pound</option></select></label></div></section>
+        <section className="panel form-section"><div className="form-section-head"><span className="form-step">02</span><div><h2>{locale === "ar" ? "بيانات المشتري" : "Customer details"}</h2><p>{locale === "ar" ? "بيانات تجريبية لمسودة قابلة للمراجعة." : "Synthetic data for a reviewable draft."}</p></div></div><div className="form-grid"><label>{t("customerName")}<input placeholder={locale === "ar" ? "اسم العميل" : "Customer name"} /></label><label>{locale === "ar" ? "الرقم الضريبي للمشتري" : "Buyer tax number"}<input placeholder="3XXXXXXXXXXXXXX" /></label></div></section>
+        <section className="panel form-section"><div className="form-section-head"><span className="form-step">03</span><div><h2>{locale === "ar" ? "بنود الفاتورة" : "Invoice lines"}</h2><p>{locale === "ar" ? "يتم حفظ البنود كمسودة فقط." : "Lines are saved as a draft only."}</p></div></div><div className="invoice-line-heading"><span>{t("lineDescription")}</span><span>{t("quantity")}</span><span>{t("unitPrice")}</span><span>{t("amount")}</span><span /></div>{Array.from({ length: lineCount }, (_, index) => <div className="invoice-line-row" key={index}><input aria-label={t("lineDescription")} placeholder={locale === "ar" ? "وصف الخدمة أو المنتج" : "Service or item description"} /><input aria-label={t("quantity")} type="number" min="1" defaultValue="1" /><input aria-label={t("unitPrice")} type="number" min="0" placeholder="0.00" /><span className="line-total">—</span><button type="button" className="icon-button" onClick={() => setLineCount(Math.max(1, lineCount - 1))} aria-label={locale === "ar" ? "حذف البند" : "Remove line"}><Icon name="close" size={15} /></button></div>)}<button type="button" className="add-line-button" onClick={() => setLineCount(lineCount + 1)}><Icon name="plus" size={15} />{t("addLine")}</button></section>
+      </div>
+      <aside className="invoice-sidebar panel"><div className="section-overline">{locale === "ar" ? "مراجعة المسودة" : "DRAFT REVIEW"}</div><h2>{locale === "ar" ? "ملخص الفاتورة" : "Invoice summary"}</h2><div className="draft-preview"><span className="draft-document-icon"><Icon name="file" size={23} /></span><strong>{type === "standard" ? t("standardInvoice") : type === "simplified" ? t("simplifiedInvoice") : type === "credit" ? t("creditNote") : t("debitNote")}</strong><small>{locale === "ar" ? "تظهر هنا معاينة المستند" : "Document preview appears here"}</small></div><div className="amount-summary"><div><span>{locale === "ar" ? "المجموع الفرعي" : "Subtotal"}</span><strong>—</strong></div><div><span>{t("tax")}</span><strong>—</strong></div><div className="amount-total"><span>{locale === "ar" ? "الإجمالي" : "Total"}</span><strong>—</strong></div></div><p className="sidebar-note"><Icon name="info" size={15} />{t("taxNotCalculated")}</p><Button type="submit" icon="file" className="full-button">{saved ? t("complete") : t("saveInvoiceDraft")}</Button><Button href="/invoices/" kind="ghost" className="full-button">{t("cancel")}</Button></aside>
+    </form>
+  </div>;
+}
+
+const invoiceFields: { id: string; label: MessageKey }[] = [
+  { id: "invoiceNumber", label: "invoiceNumber" },
+  { id: "client", label: "client" },
+  { id: "invoiceDate", label: "invoiceDate" },
+  { id: "amount", label: "amount" },
+  { id: "tax", label: "tax" }
+];
+
+function ImportWizard() {
+  const { locale, t } = useLocale();
+  const [step, setStep] = useState(0);
+  const [fileName, setFileName] = useState("");
+  const [headers, setHeaders] = useState<string[]>([]);
+  const [rows, setRows] = useState<string[][]>([]);
+  const [fileError, setFileError] = useState("");
+  const [mapping, setMapping] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+
+  async function readFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    setFileError("");
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024) { setFileError(locale === "ar" ? "حجم الملف يتجاوز ١٠ ميغابايت." : "File exceeds 10 MB."); return; }
+    if (!/\.(xlsx|csv)$/i.test(file.name)) { setFileError(locale === "ar" ? "اختر ملف XLSX أو CSV." : "Choose an XLSX or CSV file."); return; }
+    setBusy(true);
+    try {
+      const buffer = await file.arrayBuffer();
+      const workbook = XLSX.read(buffer, { type: "array", sheets: 0, dense: true });
+      const sheetName = workbook.SheetNames[0];
+      if (!sheetName) throw new Error("No worksheet found.");
+      const worksheet = workbook.Sheets[sheetName];
+      const rawRows = XLSX.utils.sheet_to_json<unknown[]>(worksheet, { header: 1, defval: "", raw: false });
+      if (!rawRows.length) throw new Error("The selected sheet is empty.");
+      const nextHeaders = (rawRows[0] ?? []).map((cell) => String(cell ?? "").trim());
+      const nextRows = rawRows.slice(1, 5001).map((row) => nextHeaders.map((_, index) => String(row[index] ?? "").trim()));
+      if (nextHeaders.every((header) => !header) || nextRows.length === 0) throw new Error("The selected sheet needs headers and data rows.");
+      setFileName(file.name);
+      setHeaders(nextHeaders);
+      setRows(nextRows);
+      setMapping(Object.fromEntries(invoiceFields.map((field, index) => [field.id, nextHeaders[index] ?? ""])));
+      setStep(1);
+    } catch {
+      setFileError(locale === "ar" ? "تعذرت قراءة الملف. تحقق من تنسيقه والصف الأول." : "Could not read the file. Check the format and first row.");
+    } finally {
+      setBusy(false);
+      event.target.value = "";
+    }
+  }
+
+  const validRows = rows.filter((row) => invoiceFields.slice(0, 4).every((field) => {
+    const header = mapping[field.id];
+    const index = headers.indexOf(header);
+    return index >= 0 && Boolean(row[index]);
+  })).length;
+  const errorRows = rows.length - validRows;
+  const wizardTitles = [t("stepChooseFile"), t("stepMapColumns"), t("stepPreview"), t("stepValidation")];
+
+  return <div className="page-stack">
+    <PageHeading eyebrow={locale === "ar" ? "استيراد وتصدير" : "DATA EXCHANGE"} title={t("importTitle")} description={t("importSubtitle")} actions={<Button kind="secondary" icon="download" onClick={() => downloadTemplate(locale)}>{locale === "ar" ? "تنزيل القالب" : "Download template"}</Button>} />
+    <DemoNotice>{locale === "ar" ? "تتم قراءة الملف داخل المتصفح لهذه المعاينة فقط؛ لا يُرفع أو يُحفظ على خادم." : "The file is read in this browser preview only; it is not uploaded or stored on a server."}</DemoNotice>
+    <section className="panel wizard-panel">
+      <div className="wizard-steps">{wizardTitles.map((title, index) => <div className={`wizard-step ${step === index ? "wizard-step-active" : ""} ${step > index ? "wizard-step-done" : ""}`} key={title}><span>{step > index ? <Icon name="check" size={14} /> : `0${index + 1}`}</span><strong>{title}</strong>{index < wizardTitles.length - 1 && <i />}</div>)}</div>
+      {step === 0 && <div className="wizard-body"><div className="upload-dropzone"><span className="upload-illustration"><Icon name="upload" size={24} /></span><h2>{t("dropFile")}</h2><p>{t("supportedFiles")}</p><label className="button button-primary upload-label">{busy ? (locale === "ar" ? "جارٍ قراءة الملف..." : "Reading file...") : t("chooseFile")}<input type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" onChange={readFile} disabled={busy} /></label><span className="template-hint"><Icon name="file" size={14} />{locale === "ar" ? "استخدم قالب سندي لتسهيل مطابقة الأعمدة." : "Use the SANDI template for easier column mapping."}</span>{fileError && <p role="alert" className="form-error">{fileError}</p>}</div><div className="import-guidance"><div><span>01</span><p>{locale === "ar" ? "اختر ملف XLSX أو CSV من جهازك." : "Choose an XLSX or CSV file from your device."}</p></div><div><span>02</span><p>{locale === "ar" ? "طابق الأعمدة مع حقول الفاتورة." : "Map columns to invoice fields."}</p></div><div><span>03</span><p>{locale === "ar" ? "راجع الصفوف قبل بدء الاستيراد." : "Review rows before starting the import."}</p></div></div></div>}
+      {step === 1 && <div className="wizard-content"><div className="wizard-file-row"><span className="file-badge"><Icon name="file" size={18} /></span><div><strong>{fileName}</strong><small>{rows.length} {locale === "ar" ? "صف بيانات ·" : "data rows ·"} {headers.length} {locale === "ar" ? "أعمدة" : "columns"}</small></div><StatusPill label={locale === "ar" ? "تمت القراءة محليًا" : "Read locally"} tone="success" /></div><div className="mapping-grid">{invoiceFields.map((field) => <label key={field.id}><span>{t(field.label)}{field.id !== "tax" && <b>*</b>}</span><select value={mapping[field.id] ?? ""} onChange={(event) => setMapping({ ...mapping, [field.id]: event.target.value })}><option value="">{locale === "ar" ? "لا يوجد عمود مطابق" : "No matching column"}</option>{headers.filter(Boolean).map((header, index) => <option key={`${header}-${index}`} value={header}>{header}</option>)}</select></label>)}</div><div className="wizard-actions"><Button kind="secondary" onClick={() => setStep(0)}>{t("previous")}</Button><Button onClick={() => setStep(2)} icon="arrow">{t("continue")}</Button></div></div>}
+      {step === 2 && <div className="wizard-content"><div className="preview-summary"><div><strong>{fileName}</strong><small>{locale === "ar" ? "معاينة أول ٥ صفوف" : "Preview of first 5 rows"}</small></div><span>{rows.length} {locale === "ar" ? "صفًا" : "rows"}</span></div><div className="table-frame"><table><thead><tr>{headers.map((header, index) => <th key={`${header}-${index}`}>{header || (locale === "ar" ? "بلا عنوان" : "Untitled")}</th>)}</tr></thead><tbody>{rows.slice(0, 5).map((row, rowIndex) => <tr key={rowIndex}>{headers.map((header, index) => <td key={`${header}-${index}`}>{row[index] || "—"}</td>)}</tr>)}</tbody></table></div><div className="wizard-actions"><Button kind="secondary" onClick={() => setStep(1)}>{t("previous")}</Button><Button onClick={() => setStep(3)} icon="arrow">{t("continue")}</Button></div></div>}
+      {step === 3 && <div className="wizard-content"><div className="import-result-banner"><span className="result-check"><Icon name="check" size={17} /></span><div><h2>{t("importSummary")}</h2><p>{locale === "ar" ? "تم التحقق من البيانات محليًا. لن تُنشأ سجلات محفوظة في هذا العرض." : "Rows were checked locally. This preview will not create persisted records."}</p></div></div><div className="import-result-grid"><ResultCount title={t("validRows")} value={validRows} tone="green" /><ResultCount title={t("warningRows")} value="0" tone="amber" /><ResultCount title={t("errorRows")} value={errorRows} tone="red" /></div>{errorRows > 0 && <div className="inline-alert alert-wide"><Icon name="alert" size={16} /><span>{locale === "ar" ? "تحتوي بعض الصفوف على بيانات مطلوبة ناقصة. راجع مطابقة الأعمدة." : "Some rows are missing required fields. Review the column mapping."}</span></div>}<div className="wizard-actions"><Button kind="secondary" onClick={() => setStep(2)}>{t("previous")}</Button><Button onClick={() => { setStep(0); setRows([]); setHeaders([]); setFileName(""); }}>{locale === "ar" ? "بدء استيراد جديد" : "Start another import"}</Button></div></div>}
+    </section>
+    <p className="security-note"><Icon name="shield" size={15} />{locale === "ar" ? "لا ترفع بيانات حقيقية أو مستندات تحتوي على معلومات شخصية إلى العرض التجريبي." : "Do not use real customer records or personal documents in this preview."}</p>
+  </div>;
+}
+
+function ResultCount({ title, value, tone }: { title: string; value: number | string; tone: "green" | "amber" | "red" }) {
+  return <div className="result-count"><span className={`result-count-number result-${tone}`}>{value}</span><span>{title}</span></div>;
+}
+
+function downloadTemplate(locale: "ar" | "en") {
+  const sheet = XLSX.utils.aoa_to_sheet([locale === "ar" ? ["رقم الفاتورة", "المنشأة", "التاريخ", "المبلغ", "الضريبة"] : ["Invoice number", "Client", "Date", "Amount", "Tax"]]);
+  const book = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(book, sheet, "Invoices");
+  XLSX.writeFile(book, "sandi-invoice-template.xlsx");
+}
+
+function IntegrationsPage({ notify }: { notify: (message?: string) => void }) {
+  const { locale, t } = useLocale();
+  const integrations = [
+    { title: t("zatcaName"), description: t("zatcaDescription"), mark: "SA", tone: "green", status: t("disconnected"), detail: locale === "ar" ? "موصل غير مهيّأ" : "Connector not configured" },
+    { title: t("etaName"), description: t("etaDescription"), mark: "EG", tone: "gold", status: t("notConfigured"), detail: locale === "ar" ? "بحث معماري فقط" : "Architecture research only" },
+    { title: t("whatsappName"), description: t("whatsappDescription"), mark: "WA", tone: "teal", status: t("disconnected"), detail: locale === "ar" ? "لا يتم إرسال رسائل" : "No messages are sent" }
+  ];
+  return <div className="page-stack"><PageHeading eyebrow={locale === "ar" ? "الموصلات والخدمات" : "PROVIDERS & SERVICES"} title={t("integrationsTitle")} description={t("integrationsSubtitle")} /><DemoNotice>{t("noLiveConnection")} · {locale === "ar" ? "لا تُخزن مفاتيح أو شهادات في هذه الواجهة." : "No keys or certificates are stored in this interface."}</DemoNotice><div className="integration-hero panel"><span className="integration-hero-icon"><Icon name="plug" size={21} /></span><div><div className="section-overline">{locale === "ar" ? "حالة الاتصال" : "CONNECTION STATUS"}</div><h2>{locale === "ar" ? "كل الموصلات مفصولة بأمان" : "All connectors are safely disconnected"}</h2><p>{locale === "ar" ? "سيتم إعداد الاتصالات من خادم محمي بعد اعتماد نطاق التكامل." : "Connectors will be configured through a secure backend after the integration scope is approved."}</p></div><StatusPill label={t("disconnected")} tone="neutral" /></div><div className="integration-grid">{integrations.map((item) => <article className="panel integration-card" key={item.mark}><div className="integration-card-top"><span className={`integration-logo integration-${item.tone}`}>{item.mark}</span><StatusPill label={item.status} tone={item.tone === "green" ? "warning" : "neutral"} /></div><h3>{item.title}</h3><p>{item.description}</p><div className="integration-detail"><span className="integration-state-dot" />{item.detail}</div><button className="integration-action" onClick={() => notify(locale === "ar" ? "إعداد الموصل غير متاح في العرض." : "Connector setup is unavailable in this preview.")}>{t("configuration")}<Icon name="arrow" size={14} /></button></article>)}</div><section className="panel integration-security"><span className="security-shield"><Icon name="shield" size={19} /></span><div><h3>{locale === "ar" ? "الشهادات والمفاتيح تبقى في الخادم" : "Certificates and keys stay on the backend"}</h3><p>{locale === "ar" ? "لا يتم إدخال كلمات مرور بوابة الهيئة أو المفاتيح الخاصة في الواجهة الأمامية." : "Portal passwords and private keys must never be entered into the frontend."}</p></div><Link href="/settings/"><Icon name="arrow" size={15} />{t("settingsTitle")}</Link></section></div>;
+}
+
+function TasksPage({ notify }: { notify: (message?: string) => void }) {
+  const { locale, t } = useLocale();
+  const [done, setDone] = useState<string[]>(demoTasks.filter((task) => task.done).map((task) => task.id));
+  const openTasks = demoTasks.filter((task) => !done.includes(task.id));
+  return <div className="page-stack"><PageHeading eyebrow={locale === "ar" ? "مركز المتابعة" : "WORK QUEUE"} title={t("tasksTitle")} description={t("tasksSubtitle")} actions={<Button kind="secondary" icon="filter">{t("filter")}</Button>} /><div className="task-summary-row"><MiniStat label={t("dueToday")} value="06" icon="calendar" /><MiniStat label={t("overdue")} value="02" icon="alert" /><MiniStat label={t("completed")} value={String(done.length).padStart(2, "0")} icon="checkCircle" /></div><div className="task-columns"><section className="panel task-panel"><div className="panel-heading"><div><div className="section-overline">{locale === "ar" ? "قائمة الأولوية" : "PRIORITY QUEUE"}</div><h2>{locale === "ar" ? "المهام المفتوحة" : "Open tasks"}</h2></div><span className="counter-badge">{openTasks.length}</span></div><div className="task-list">{openTasks.map((task) => { const client = demoClients.find((item) => item.id === task.clientId) ?? demoClients[0]; return <div className="task-item" key={task.id}><button className="task-check" aria-label={t("markDone")} onClick={() => { setDone([...done, task.id]); notify(locale === "ar" ? "اكتملت المهمة محليًا." : "Task completed locally."); }} /><span className={`priority-mark priority-${task.priority}`} /><div className="task-copy"><strong>{task.title}</strong><small><Link href={`/clients/${client.id}/`}>{getClientName(client, locale)}</Link><span>·</span>{locale === "ar" ? "مسندة إلى " : "Assigned to "}{getEmployeeName(client.ownerKey, locale)}</small></div><span className={task.due === "أمس" ? "task-due task-overdue" : "task-due"}><Icon name="calendar" size={13} />{locale === "ar" ? task.due : task.due === "اليوم" ? "Today" : "Yesterday"}</span><button className="icon-button compact" aria-label={t("actions")}><Icon name="more" size={16} /></button></div>; })}</div></section><aside className="panel task-side"><div className="panel-heading"><div><div className="section-overline">{locale === "ar" ? "توزيع العمل" : "WORKLOAD"}</div><h2>{locale === "ar" ? "حسب المسؤول" : "By owner"}</h2></div></div>{[["employeeOne", "12"], ["employeeTwo", "09"], ["employeeThree", "07"], ["employeeFour", "05"]].map(([key, count], index) => <div className="workload-row" key={key}><Avatar name={getEmployeeName(key as DemoClient["ownerKey"], locale)} small color={index === 1 ? "gold" : index === 2 ? "violet" : "teal"} /><span>{getEmployeeName(key as DemoClient["ownerKey"], locale)}</span><strong>{count}</strong><div className="workload-track"><i style={{ width: `${Number(count) * 5}%` }} /></div></div>)}</aside></div></div>;
+}
+
+function ReportsPage() {
+  const { locale, t } = useLocale();
+  const barHeights = [36, 47, 39, 62, 58, 75, 69, 88, 72, 95, 81, 100];
+  return <div className="page-stack"><PageHeading eyebrow={locale === "ar" ? "تحليلات المكتب" : "OFFICE ANALYTICS"} title={t("reportsTitle")} description={t("reportsSubtitle")} actions={<Button kind="secondary" icon="download">{locale === "ar" ? "تصدير التقرير" : "Export report"}</Button>} /><DemoNotice>{t("syntheticRecords")}</DemoNotice><section className="metrics-grid reports-metrics"><Metric title={t("clientsTotal")} value="56" change="+4" trend="up" icon="building" tone="teal" caption={locale === "ar" ? "مقارنة بالشهر السابق" : "vs. last month"} /><Metric title={t("monthlyInvoices")} value="2,846" change="+11.2%" trend="up" icon="receipt" tone="blue" caption={locale === "ar" ? "هذا الشهر" : "this month"} /><Metric title={t("acceptedInvoices")} value="96.8%" change="+1.6%" trend="up" icon="checkCircle" tone="green" caption={locale === "ar" ? "من الإجمالي" : "of total"} /><Metric title={t("pendingInvoices")} value="42" change={locale === "ar" ? "١٢ خارج الهدف" : "12 outside target"} trend="flat" icon="clock" tone="gold" caption={locale === "ar" ? "قيد المتابعة" : "under review"} /></section><div className="dashboard-grid report-charts"><section className="panel chart-panel"><div className="panel-heading"><div><div className="section-overline">{locale === "ar" ? "اتجاه شهري" : "MONTHLY TREND"}</div><h2>{t("invoiceOverview")}</h2></div><button className="toolbar-select">{locale === "ar" ? "آخر ١٢ شهرًا" : "Last 12 months"}<Icon name="chevron" size={14} /></button></div><div className="report-chart-summary"><strong>2,846</strong><span className="positive-change"><Icon name="trend" size={14} /> 11.2%</span></div><div className="report-bar-chart">{barHeights.map((height, index) => <div key={index}><span style={{ height: `${height}%` }} /><small>{locale === "ar" ? ["ينا", "فبر", "مار", "أبر", "ماي", "يون", "يول", "أغس", "سبت", "أكت", "نوف", "ديس"][index] : ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][index]}</small></div>)}</div></section><section className="panel report-breakdown"><div className="panel-heading"><div><div className="section-overline">{locale === "ar" ? "توزيع الحالات" : "STATUS BREAKDOWN"}</div><h2>{t("submissionStatus")}</h2></div></div><div className="donut-wrap"><div className="donut-chart"><div><strong>96.8%</strong><small>{t("acceptedInvoices")}</small></div></div></div><div className="donut-legend"><span><i className="legend-green" />{t("acceptedInvoices")} <strong>1,196</strong></span><span><i className="legend-amber" />{t("pendingInvoices")} <strong>42</strong></span><span><i className="legend-red" />{t("rejectedInvoices")} <strong>18</strong></span></div></section></div><section className="panel report-client-table"><div className="panel-heading"><div><div className="section-overline">{locale === "ar" ? "أعلى نشاط" : "MOST ACTIVE"}</div><h2>{t("clientActivity")}</h2></div><Link href="/clients/" className="text-link">{t("seeAll")}<Icon name="arrow" size={13} /></Link></div><div className="report-client-list">{demoClients.slice(0, 4).map((client, index) => <div className="report-client-row" key={client.id}><span className="rank">{String(index + 1).padStart(2, "0")}</span><Avatar name={getClientName(client, locale)} small /><strong>{getClientName(client, locale)}</strong><div className="report-track"><i style={{ width: `${100 - index * 14}%` }} /></div><span>{[128, 94, 78, 56][index]} {locale === "ar" ? "فاتورة" : "invoices"}</span></div>)}</div></section></div>;
+}
+
+function TeamPage({ notify }: { notify: (message?: string) => void }) {
+  const { locale, t } = useLocale();
+  const people = [
+    { name: t("employeeOne"), email: "mona@sandi.example", role: t("managerRole"), color: "teal" as const, clients: "16" },
+    { name: t("employeeTwo"), email: "omar@sandi.example", role: t("accountantRole"), color: "gold" as const, clients: "12" },
+    { name: t("employeeThree"), email: "sara@sandi.example", role: t("accountantRole"), color: "violet" as const, clients: "10" },
+    { name: t("employeeFour"), email: "youssef@sandi.example", role: t("viewerRole"), color: "blue" as const, clients: "8" }
+  ];
+  return <div className="page-stack"><PageHeading eyebrow={locale === "ar" ? "إدارة الوصول" : "ACCESS MANAGEMENT"} title={t("teamTitle")} description={t("teamSubtitle")} actions={<Button icon="plus" onClick={() => notify(locale === "ar" ? "الدعوات غير مفعلة حتى ربط نظام الهوية." : "Invitations are unavailable until identity is connected.")}>{t("inviteMember")}</Button>} /><DemoNotice>{locale === "ar" ? "الأدوار المعروضة للتوضيح فقط ولا تفرض صلاحيات فعلية." : "Roles shown are illustrative and do not enforce authorization."}</DemoNotice><div className="team-summary"><MiniStat label={locale === "ar" ? "أعضاء الفريق" : "Team members"} value="05" icon="users" /><MiniStat label={locale === "ar" ? "المنشآت المسندة" : "Assigned clients"} value="56" icon="building" /><MiniStat label={locale === "ar" ? "دعوات معلقة" : "Pending invites"} value="02" icon="mail" /></div><section className="panel data-panel"><div className="table-meta"><div><strong>{locale === "ar" ? "أعضاء المكتب" : "Office members"}</strong><span className="table-total">5 {locale === "ar" ? "أعضاء" : "members"}</span></div><button className="filter-button"><Icon name="filter" size={15} />{t("filter")}</button></div><TableFrame><thead><tr><th>{t("member")}</th><th>{t("role")}</th><th>{locale === "ar" ? "المنشآت المسندة" : "Assigned clients"}</th><th>{locale === "ar" ? "آخر نشاط" : "Last active"}</th><th>{t("status")}</th><th /></tr></thead><tbody>{people.map((person, index) => <tr key={person.email}><td><div className="client-cell"><Avatar name={person.name} color={person.color} small /><span><strong>{person.name}</strong><small>{person.email}</small></span></div></td><td>{person.role}</td><td>{person.clients}</td><td className="muted-cell">{index === 0 ? (locale === "ar" ? "الآن" : "Now") : locale === "ar" ? "قبل ساعتين" : "2 hours ago"}</td><td><StatusPill label={t("active")} tone="success" /></td><td><button className="icon-button compact" aria-label={t("actions")}><Icon name="more" /></button></td></tr>)}</tbody></TableFrame></section><section className="panel permissions-panel"><span className="permission-icon"><Icon name="shield" size={19} /></span><div><h3>{locale === "ar" ? "تحكم دقيق بالصلاحيات" : "Fine-grained access control"}</h3><p>{locale === "ar" ? "سيتطلب الوصول الفعلي إلى بيانات العملاء تفويضًا ونطاقًا مسندًا في الخلفية." : "Real access to client data will require a backend grant and assigned scope."}</p></div><Button kind="secondary" onClick={() => notify(locale === "ar" ? "مصفوفة الأدوار ستكون ضمن إعداد الخادم." : "The role matrix will be configured in the backend.")}>{locale === "ar" ? "عرض مصفوفة الأدوار" : "View role matrix"}</Button></section></div>;
+}
+
+function SettingsPage({ notify }: { notify: (message?: string) => void }) {
+  const { locale, t } = useLocale();
+  const { setLocale } = useLocale();
+  const submit = (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); notify(locale === "ar" ? "تم حفظ الإعدادات محليًا." : "Settings saved locally."); };
+  return <div className="page-stack"><PageHeading eyebrow={locale === "ar" ? "التفضيلات" : "PREFERENCES"} title={t("settingsTitle")} description={t("settingsSubtitle")} /><div className="settings-layout"><aside className="panel settings-nav"><button className="settings-nav-active"><Icon name="building" size={16} />{locale === "ar" ? "بيانات المكتب" : "Office details"}</button><button><Icon name="users" size={16} />{locale === "ar" ? "أعضاء الفريق" : "Team members"}</button><button><Icon name="shield" size={16} />{locale === "ar" ? "الأمان والوصول" : "Security & access"}</button><button><Icon name="bell" size={16} />{locale === "ar" ? "التنبيهات" : "Notifications"}</button></aside><form className="panel settings-form" onSubmit={submit}><div className="settings-form-head"><span className="settings-workspace-icon">س</span><div><h2>{locale === "ar" ? "معلومات مساحة العمل" : "Workspace information"}</h2><p>{locale === "ar" ? "تظهر هذه المعلومات لأعضاء المكتب." : "This information is visible to office members."}</p></div><Button type="submit" icon="check">{t("saveChanges")}</Button></div><div className="form-grid"><label>{t("officeName")}<input defaultValue={t("workspaceName")} /></label><label>{t("officeEmail")}<input type="email" defaultValue="office@sandi.example" /></label><label>{t("timezone")}<select defaultValue="Africa/Cairo"><option value="Africa/Cairo">Africa/Cairo · UTC+02:00</option><option value="Asia/Riyadh">Asia/Riyadh · UTC+03:00</option></select></label><label>{t("language")}<select value={locale} onChange={(event) => setLocale(event.target.value as "ar" | "en")}><option value="ar">العربية</option><option value="en">English</option></select></label></div><div className="settings-divider" /><div className="settings-option"><span><strong>{locale === "ar" ? "العملة الافتراضية" : "Default currency"}</strong><small>{locale === "ar" ? "تستخدم في ملخصات لوحة المكتب." : "Used in office summaries."}</small></span><select defaultValue="SAR"><option value="SAR">SAR — Saudi Riyal</option><option value="EGP">EGP — Egyptian Pound</option></select></div><div className="settings-option"><span><strong>{locale === "ar" ? "التحقق متعدد العوامل" : "Multi-factor authentication"}</strong><small>{locale === "ar" ? "جاهزية مستقبلية؛ تسجيل الدخول غير متصل." : "Future readiness; sign-in is not connected."}</small></span><StatusPill label={locale === "ar" ? "غير مفعّل" : "Not enabled"} tone="neutral" /></div><div className="settings-security-note"><Icon name="shield" size={16} /><span>{locale === "ar" ? "ستدار بيانات الاعتماد والشهادات من خادم آمن، وليس من هذه الصفحة." : "Credentials and certificates will be managed by a secure backend, not this page."}</span></div></form></div></div>;
+}
+
+function AssistantPage() {
+  const { locale, t } = useLocale();
+  const [question, setQuestion] = useState("");
+  const [submitted, setSubmitted] = useState("");
+  const questions = [t("questionOne"), t("questionTwo"), t("questionThree")];
+  return <div className="page-stack assistant-page"><PageHeading eyebrow={locale === "ar" ? "ذكاء الأعمال" : "BUSINESS INTELLIGENCE"} title={t("assistantTitle")} description={t("assistantSubtitle")} /><div className="assistant-layout"><section className="panel assistant-chat"><div className="assistant-chat-head"><span className="assistant-orb"><Icon name="spark" size={20} /></span><div><strong>{t("assistantTitle")}</strong><small><span className="offline-dot" />{t("noLiveConnection")}</small></div><span className="preview-chip">{t("demoData")}</span></div><div className="assistant-conversation"><div className="assistant-welcome"><span className="assistant-welcome-icon"><Icon name="spark" size={21} /></span><h2>{locale === "ar" ? "مرحبًا، كيف أساعدك؟" : "Hello, how can I help?"}</h2><p>{locale === "ar" ? "يمكن للمساعد مستقبلًا تلخيص مؤشرات المكتب وشرح الحالات." : "In a future release, the assistant can summarize office metrics and explain statuses."}</p></div>{submitted && <div className="chat-turn"><div className="user-message">{submitted}</div><div className="assistant-disconnected"><Icon name="info" size={16} /><span>{t("assistantNotice")}</span></div></div>}</div><form className="assistant-composer" onSubmit={(event) => { event.preventDefault(); if (question.trim()) { setSubmitted(question.trim()); setQuestion(""); } }}><input value={question} onChange={(event) => setQuestion(event.target.value)} placeholder={t("messagePlaceholder")} aria-label={t("messagePlaceholder")} /><button className="send-button" type="submit" disabled={!question.trim()} aria-label={t("send")}><Icon name="send" size={17} /></button></form><div className="assistant-legal"><Icon name="shield" size={14} />{locale === "ar" ? "لن ينفذ المساعد إجراءات مالية أو خارجية دون مراجعة وصلاحية." : "Financial or external actions require authorization and review."}</div></section><aside className="assistant-side"><div className="panel suggested-panel"><div className="section-overline">{t("suggestedQuestions")}</div><div className="suggested-list">{questions.map((item, index) => <button key={item} onClick={() => setQuestion(item)}><span className="suggested-number">0{index + 1}</span><span>{item}</span><Icon name="arrow" size={14} /></button>)}</div></div><div className="panel ai-capabilities"><div className="ai-capabilities-icon"><Icon name="shield" size={17} /></div><h3>{locale === "ar" ? "مصمم للعمل بمسؤولية" : "Designed for responsible work"}</h3><ul><li>{locale === "ar" ? "قراءة ضمن نطاق صلاحيتك" : "Read within your permissions"}</li><li>{locale === "ar" ? "مسودات قابلة للمراجعة" : "Reviewable drafts"}</li><li>{locale === "ar" ? "موافقة قبل الإجراء" : "Approval before action"}</li></ul></div></aside></div></div>;
+}

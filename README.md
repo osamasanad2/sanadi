@@ -1,0 +1,26 @@
+# SANDI | سندي
+
+SANDI is a multi-tenant business and financial management platform. Its first product is an office workspace for Saudi e-invoicing service providers managing multiple client organizations. This repository starts with a static, synthetic-data frontend preview and architecture documentation; it is not a tax integration, accounting system, or production SaaS yet.
+
+## Local development
+Requirements: Node.js 20.9 or later and pnpm 12.26.0. Use maintained Node.js 24 LTS for development and CI; the inspected workstation currently has Node 20.20.2, which meets Next.js minimum but is out of Node.js support.
+~~~sh
+pnpm install
+pnpm dev
+~~~
+Open http://localhost:3000. Arabic is the default; English is available. No government or messaging service is connected.
+
+## Checks and static preview
+~~~sh
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+~~~
+The Next.js static export is written to out/. The GitHub Pages workflow derives a project base path from the repository name; a custom domain uses root. See docs/23-DEVOPS-AND-DEPLOYMENT.md and docs/24-GITHUB-WORKFLOW.md.
+
+## Project docs
+Start with docs/00-PROJECT-OVERVIEW.md, docs/02-PRODUCT-REQUIREMENTS-PRD.md, docs/08-FRONTEND-ARCHITECTURE.md, and docs/30-DECISIONS-AND-OPEN-QUESTIONS.md. Agent role briefs are in agents/ and task prompts in prompts/.
+
+## Boundaries
+Static preview only: no login, persistence, real customer data, backend, government submission, connected AI, or WhatsApp. Country requirements must be revalidated from official material before implementation. A successful ZATCA SDK validation is not approval or accreditation. See LICENSE_DECISION.md.
