@@ -1166,3 +1166,9 @@ html:dir(ltr) .settings-toggle input:checked + .toggle-track i { transform: tran
 @media (prefers-reduced-motion: reduce) {
   .wave-progress span, .health-fill, .toggle-track, .toggle-track i { transition: none; }
 }
+/* Screenshot polish: opaque phone nav, donut legend inset */
+.mobile-bottom-nav { background: #ffffff; }
+.report-breakdown { padding-bottom: 22px; }
+.donut-legend { padding: 2px 4px 4px; }
+.donut-legend span { min-height: 20px; }
+.donut-legend i { flex: 0 0 7px; width: 7px; height: 7px; }
