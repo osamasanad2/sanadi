@@ -42,12 +42,12 @@ export const sectors: { id: SectorId; ar: string; en: string; arHint: string; en
 ];
 
 export const modules: { id: ModuleId; ar: string; en: string; arHint: string; enHint: string; href: string }[] = [
-  { id: "pos", ar: "كاشير POS", en: "POS cashier", arHint: "بيع يومي سريع", enHint: "Fast daily sales", href: "/invoices/new/" },
-  { id: "inventory", ar: "مخزون", en: "Inventory", arHint: "أصناف وكميات وتنبيهات", enHint: "Items, quantities and alerts", href: "/clients/" },
+  { id: "pos", ar: "كاشير POS", en: "POS cashier", arHint: "بيع يومي سريع", enHint: "Fast daily sales", href: "/pos/" },
+  { id: "inventory", ar: "مخزون", en: "Inventory", arHint: "أصناف وكميات وتنبيهات", enHint: "Items, quantities and alerts", href: "/grocery/" },
   { id: "einvoicing", ar: "فوترة إلكترونية", en: "E-invoicing", arHint: "حسب حزمة الدولة لاحقاً", enHint: "Via the country pack later", href: "/invoices/" },
   { id: "payroll", ar: "رواتب وموظفون", en: "Payroll & staff", arHint: "فريق وورديات ورواتب", enHint: "Team, shifts and payroll", href: "/team/" },
-  { id: "appointments", ar: "مواعيد وحجوزات", en: "Appointments", arHint: "جدولة واستقبال", enHint: "Scheduling and reception", href: "/tasks/" },
-  { id: "insurance", ar: "تأمين ومطالبات", en: "Insurance & claims", arHint: "مديونيات ومطالبات", enHint: "Receivables and claims", href: "/reports/" },
+  { id: "appointments", ar: "مواعيد وحجوزات", en: "Appointments", arHint: "جدولة واستقبال", enHint: "Scheduling and reception", href: "/health/" },
+  { id: "insurance", ar: "تأمين ومطالبات", en: "Insurance & claims", arHint: "مديونيات ومطالبات", enHint: "Receivables and claims", href: "/health/" },
   { id: "reports", ar: "تقارير", en: "Reports", arHint: "مبيعات وأرباح ومؤشرات", enHint: "Sales, profit and indicators", href: "/reports/" }
 ];
 
@@ -73,7 +73,7 @@ export function recommendedModules(sector: SectorId, country: CountryId): Module
 /** Nav hrefs visible for a saved profile; dashboard/onboarding/settings always visible. */
 export function visibleHrefs(profile: OnboardingProfile | null): Set<string> | null {
   if (!profile) return null;
-  const hrefs = new Set<string>(["/", "/onboarding/", "/settings/", "/assistant/", "/tasks/", "/ai-studio/", "/marketplace/", "/partners/", "/pricing/"]);
+  const hrefs = new Set<string>(["/", "/onboarding/", "/settings/", "/assistant/", "/tasks/", "/ai-studio/", "/marketplace/", "/partners/", "/pricing/", "/sectors/"]);
   for (const moduleId of profile.modules) {
     const found = modules.find((m) => m.id === moduleId);
     if (found) hrefs.add(found.href);
@@ -85,6 +85,17 @@ export function visibleHrefs(profile: OnboardingProfile | null): Set<string> | n
     hrefs.add("/registrations/"); hrefs.add("/imports/"); hrefs.add("/integrations/");
   }
   if (profile.modules.includes("payroll")) hrefs.add("/team/");
+  const sectorHrefs: Partial<Record<SectorId, string[]>> = {
+    commercial: ["/pos/", "/grocery/"],
+    restaurant: ["/restaurant/", "/pos/", "/grocery/"],
+    grocery: ["/grocery/", "/pos/"],
+    hospital: ["/health/", "/pharmacy/"],
+    clinic: ["/health/", "/pharmacy/"],
+    pharmacy: ["/pharmacy/", "/pos/", "/grocery/"],
+    contracting: ["/contracting/"],
+    education: ["/education/"]
+  };
+  for (const href of sectorHrefs[profile.sector] ?? []) hrefs.add(href);
   return hrefs;
 }
 
