@@ -22,6 +22,7 @@ const mainNav: NavItem[] = [
 const workNav: NavItem[] = [
   { href: "/tasks/", label: "tasks", icon: "check" },
   { href: "/reports/", label: "reports", icon: "chart" },
+  { href: "/sectors/", label: "sectorModules", icon: "grid" },
   { href: "/ai-studio/", label: "aiStudio", icon: "spark" },
   { href: "/marketplace/", label: "marketplace", icon: "grid" }
 ];
@@ -54,6 +55,7 @@ function routeTitle(path: string, t: (key: MessageKey) => string): string {
   if (normalized.startsWith("/partners")) return t("partners");
   if (normalized.startsWith("/pricing")) return t("pricing");
   if (normalized.startsWith("/onboarding")) return t("onboardingSetup");
+  if (["/sectors", "/pos", "/restaurant", "/grocery", "/health", "/pharmacy", "/contracting", "/education"].some((route) => normalized.startsWith(route))) return t("sectorModules");
   return t("dashboard");
 }
 

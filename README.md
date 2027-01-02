@@ -21,6 +21,13 @@ SANDI is a multi-tenant business and financial management platform designed to e
   pricing/plans preview. Original SANDI implementation informed only by
   general market ideas; no competitor code/design/trademark, connected AI,
   real OCR, checkout, partner agreement, backend, or ZATCA claim.
+- **Sector modules wave (frontend/product):** tailored `/sectors/` hub plus
+  POS cashier, restaurant tables/orders, grocery inventory/barcodes,
+  hospital/clinic appointments/departments/insurance claims, pharmacy
+  batch expiry/FEFO, contracting projects/progress claims, and education
+  fees/installments. Onboarding sector recommends and surfaces the relevant
+  modules first; all records/actions are synthetic and browser-local, with
+  no real sale, stock, patient, claim, payment, backend, or authority claim.
 - **Backend last (owner direction):** phases 5–6 (backend/database,
   auth/tenancy) come after the platform/product wave. The
   implementation-ready foundation remains in-repo under `backend/` (OpenAPI
