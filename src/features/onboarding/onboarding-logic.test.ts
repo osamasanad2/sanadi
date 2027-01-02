@@ -16,6 +16,8 @@ describe("sector onboarding", () => {
     expect(hrefs?.has("/registrations/")).toBe(false);
     expect(hrefs?.has("/reports/")).toBe(true);
     expect(hrefs?.has("/onboarding/")).toBe(true);
+    expect(hrefs?.has("/ai-studio/")).toBe(true);
+    expect(hrefs?.has("/marketplace/")).toBe(true);
   });
 
   it("parses saved profiles defensively", () => {
