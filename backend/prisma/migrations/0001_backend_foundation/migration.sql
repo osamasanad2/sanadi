@@ -3,7 +3,7 @@
 -- Rollback before pilot: drop schema objects created here; after real data
 -- exists, use forward-fix migrations and point-in-time restore instead.
 
-CREATE EXTENSION IF NOT EXISTS pgcrypto;
+-- gen_random_uuid() is core PostgreSQL 13+; no extension required.
 
 CREATE TYPE membership_role AS ENUM ('owner','admin','accountant','reviewer','viewer','support_readonly');
 CREATE TYPE membership_status AS ENUM ('invited','active','suspended','revoked');
