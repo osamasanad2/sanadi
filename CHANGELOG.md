@@ -3,6 +3,13 @@
 All notable changes are recorded here. Project is pre-release.
 
 ## Unreleased
+- Backend activation pilot (ADR 0004): minimal Node API server over the
+  tested domain core — scrypt auth + hashed sessions, RBAC/service-grant
+  authorization, clients/tax-registrations/invoices CRUD with integer
+  minor-unit totals and idempotency keys, FORCE RLS tenant isolation,
+  Docker Compose for the owner's Ubuntu device (localhost-bound),
+  backup/restore scripts, Arabic pilot checklist. Synthetic data only;
+  no ZATCA/ETA connection or claim.
 - Installed the owner's supplied geometric S logo exactly as provided (extracted from his logo board, no redraw) in the sidebar, onboarding, favicon and app icon. Arabic سندي and English SANDI wordmarks render separately by locale, never stacked.
 - Sector modules frontend wave: tailored sector hub, POS cashier with barcode/cart/discount/preview payment, restaurant tables and kitchen order flow, grocery inventory/barcode/reorder alerts, hospital/clinic appointments/departments/administrative insurance claims, pharmacy batch expiry and FEFO dispensing, contracting project progress claims with retention drafts, and education fee/installment collection. Onboarding sector surfaces relevant modules first; synthetic/browser-local only, with no real transaction, patient record, insurer/government connection, backend, or hosting claim.
 - AI ecosystem frontend wave: conversational setup and synthetic document-intake drafts with human approval, app marketplace/integrations catalog with declared permissions, partner/agent portal preview with illustrative commission calculator, and pricing/plans preview with seat/establishment quote logic. Synthetic/local only; no connected AI/OCR, checkout, partner agreement, backend, hosting, or ZATCA/ETA claim, and no competitor code/design/trademark copied.

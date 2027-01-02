@@ -1,9 +1,23 @@
-# SANDI backend foundation (implementation-ready, not deployed)
+# SANDI backend (pilot activation)
 
-Status: **contracts, schema, migration, and tested domain core are in the
-repository. No server is running, no hosting is purchased, no database
-exists, and there is no ZATCA/ETA connection or compliance claim.** The
-public preview remains the static synthetic-data frontend.
+Status: **pilot API server + PostgreSQL activation is implemented and
+tested** (ADR 0004). The owner runs it on his Ubuntu device via Docker
+Compose for workflow testing with a Saudi accountant friend, using
+synthetic data. **No ZATCA/ETA connection, no compliance claim, not
+production hosting.** Real client data is gated (see `PILOT-UBUNTU.md`).
+
+Run it: see [`PILOT-UBUNTU.md`](PILOT-UBUNTU.md) — `cp .env.example .env`,
+fill locally generated secrets, `docker compose up -d --build`,
+`docker compose exec api node dist/server/seed.js`,
+`curl http://127.0.0.1:4000/health`.
+
+API surface (Bearer session + `x-tenant-id` header):
+`GET /health`, `POST /auth/login|logout`, `GET /auth/me`,
+clients CRUD (`/clients`, archive on DELETE),
+`/clients/:id/tax-registrations` (identifier stored as HMAC + last4
+only), invoices CRUD (`/invoices`, integer minor-unit totals,
+idempotency keys, manual states draft/validating/failed only —
+cleared/reported reserved for the future authority adapter).
 
 ## What is here
 
@@ -16,6 +30,11 @@ public preview remains the static synthetic-data frontend.
 | `src/reliability.ts` | Exact money, idempotency decisions/fingerprints, queue backoff/dead-letter/fair queueing, outbox guard, invoice lifecycle transitions |
 | `src/modules.ts` | Modular-monolith module map and stable API error shape |
 | `src/backend-foundation.test.ts` | Cross-tenant, RBAC, idempotency, queue, money, outbox, and lifecycle tests (run by root `pnpm test`) |
+| `server/` | Pilot API server (Node HTTP + `pg` only): auth, RBAC wiring, clients/registrations/invoices, migrate + seed scripts |
+| `prisma/migrations/0002_auth_sessions/` | scrypt password hashes, hashed sessions, narrow SECURITY DEFINER pre-auth lookups |
+| `Dockerfile`, `docker-compose.yml`, `.env.example` | Ubuntu pilot deployment, ports bound to 127.0.0.1 only |
+| `scripts/backup.sh`, `scripts/restore.sh` | Pilot backup/restore drill |
+| `PILOT-UBUNTU.md` | Exact Ubuntu commands, accountant test checklist, security gates |
 
 ## Decisions encoded
 
@@ -50,23 +69,15 @@ When hosting is approved the API/worker will read `DATABASE_URL`,
 Certificates and private keys stay in that store, never in Git, the
 frontend, or PostgreSQL rows (only `credential_ref` pointers).
 
-## Activation sequence after the owner hosting decision
-
-1. Provision managed PostgreSQL + Redis + private object storage in the
-   approved region; create least-privilege app/worker/auth DB roles.
-2. `prisma migrate deploy` with this migration; verify RLS with
-   cross-tenant integration tests before any real data.
-3. Scaffold NestJS modules per `src/modules.ts`, wiring guards,
-   repositories, outbox relay, and BullMQ workers to the tested core.
-4. Auth + pilot-office client/registration CRUD replacing demo data.
-5. Invoice lifecycle + Excel import on the real API; load test at twice
-   the 1,000-office target, backup/restore drill, observability/SLOs.
-6. Saudi Country Pack against the official sandbox only; no compliance
-   claim before qualification evidence.
-
 ## Checks
 
-Root checks cover this folder: `pnpm lint`, `pnpm typecheck`,
-`pnpm test`, `pnpm build` (static preview unchanged). The Prisma schema
-and SQL are reviewed artifacts until a database exists to migrate; they
-must be validated against a disposable PostgreSQL in step 2 above.
+Root checks cover the frontend and domain core: `pnpm lint`,
+`pnpm typecheck`, `pnpm test`, `pnpm build`. Backend server:
+`cd backend && npm ci && npm run build` (own tsconfig/deps).
+RLS integration test against a migrated synthetic database:
+`SANDI_INTEGRATION_DATABASE_URL=postgres://sandi_app:...@localhost:5432/sandi_dev pnpm vitest run backend/server/rls.integration.test.ts`.
+
+Next after pilot feedback: member invite/roles API, Excel import on the
+real API, frontend wiring to the API, Saudi Country Pack against the
+official sandbox only (no compliance claim before qualification),
+managed hosting decision for production.

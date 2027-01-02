@@ -1,0 +1,46 @@
+# SANDI pilot backend on the owner's Ubuntu device.
+# Ports bind to 127.0.0.1 ONLY by default: nothing is exposed to the
+# network. For the Saudi accountant test use a VPN/tunnel or an HTTPS
+# reverse proxy you control; never port-forward plain HTTP with real data.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-sandi_dev}
+      POSTGRES_USER: ${POSTGRES_USER:-sandi_owner}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in backend/.env}
+    volumes:
+      - sandi_pgdata:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-sandi_owner} -d $${POSTGRES_DB:-sandi_dev}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+  api:
+    build: .
+    environment:
+      HOST: 0.0.0.0
+      PORT: 4000
+      DATABASE_URL: postgres://sandi_app:${APP_DB_PASSWORD:?set APP_DB_PASSWORD in backend/.env}@db:5432/${POSTGRES_DB:-sandi_dev}
+      DATABASE_ADMIN_URL: postgres://${POSTGRES_USER:-sandi_owner}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-sandi_dev}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+      TAX_ID_PEPPER: ${TAX_ID_PEPPER:?set TAX_ID_PEPPER in backend/.env}
+      SESSION_HOURS: ${SESSION_HOURS:-12}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      SEED_TENANT_NAME: ${SEED_TENANT_NAME:-SANDI Pilot Office}
+      SEED_TENANT_SLUG: ${SEED_TENANT_SLUG:-pilot-office}
+      SEED_OWNER_EMAIL: ${SEED_OWNER_EMAIL:-}
+      SEED_OWNER_NAME: ${SEED_OWNER_NAME:-Pilot Owner}
+      SEED_OWNER_PASSWORD: ${SEED_OWNER_PASSWORD:-}
+      SEED_DEMO: ${SEED_DEMO:-1}
+    ports:
+      - "127.0.0.1:${API_PORT:-4000}:4000"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+volumes:
+  sandi_pgdata:

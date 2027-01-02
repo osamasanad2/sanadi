@@ -8,7 +8,7 @@ SANDI is a global-ready business platform whose first product is an office works
 - Do not claim government integration, authorization, compliance certification, AI capability, or production readiness without evidence.
 - Do not invent tax rules. Jurisdiction requirements need dated official sources and versioned Country Pack review.
 - Keep invoice domain logic, Country Packs, adapters, and UI separate.
-- The current target is static GitHub Pages. Avoid server-only APIs, API routes, Server Actions, runtime secrets, or runtime-only routing.
+- The frontend target is static GitHub Pages (no Next API routes/Server Actions/runtime secrets in the frontend). The pilot backend is a separate process under `backend/` (ADR 0004); its secrets live only in a local git-ignored `.env`.
 - Preserve existing work. Use branches and PR review when a writable Git checkout exists.
 
 ## Engineering

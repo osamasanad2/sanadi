@@ -133,10 +133,13 @@ model User {
   locale       String   @default("ar")
   status       String   @default("active")
   mfaEnabled   Boolean  @default(false) @map("mfa_enabled")
+  /// scrypt hash only (migration 0002); never a plaintext password.
+  passwordHash String?  @map("password_hash")
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   memberships Membership[]
+  sessions    Session[]
 
   @@map("users")
 }
@@ -530,4 +533,20 @@ model IdempotencyKey {
   @@unique([tenantId, key])
   @@index([expiresAt])
   @@map("idempotency_keys")
+}
+
+/// Bearer session; only the SHA-256 token hash is stored (migration 0002).
+model Session {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  tokenHash  String    @unique @map("token_hash")
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(6)
+  lastSeenAt DateTime? @map("last_seen_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@map("sessions")
 }
