@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Button, DemoNotice, PageHeading } from "@/components/ui";
 import { Icon } from "@/components/icon";
+import { BrandMark } from "@/components/brand-mark";
 import { useLocale } from "@/i18n/locale-context";
 import {
   ONBOARDING_EVENT, ONBOARDING_STORAGE_KEY, countries, modules, parseProfile,
@@ -79,6 +80,10 @@ export function OnboardingWizard() {
 
   return (
     <div className="page-stack">
+      <div className="onboarding-brand" aria-label={ar ? "سندي" : "SANDI"}>
+        <BrandMark size={54} />
+        <span>{ar ? <strong className="onboarding-brand-ar">سندي</strong> : <strong>SANDI</strong>}</span>
+      </div>
       <PageHeading
         eyebrow={ar ? "إعداد مساحة العمل" : "WORKSPACE SETUP"}
         title={ar ? "جهّز سندي على مقاس نشاطك" : "Set up SANDI for your activity"}
