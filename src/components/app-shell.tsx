@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Icon, type IconName } from "@/components/icon";
@@ -8,6 +8,7 @@ import { useLocale } from "@/i18n/locale-context";
 import type { MessageKey } from "@/i18n/messages";
 import { Avatar } from "@/components/ui";
 import { BrandMark } from "@/components/brand-mark";
+import { ONBOARDING_EVENT, ONBOARDING_STORAGE_KEY, parseProfile, visibleHrefs, type OnboardingProfile } from "@/features/onboarding/onboarding-logic";
 
 type NavItem = { href: string; label: MessageKey; icon: IconName };
 const mainNav: NavItem[] = [
@@ -23,6 +24,7 @@ const workNav: NavItem[] = [
   { href: "/reports/", label: "reports", icon: "chart" }
 ];
 const adminNav: NavItem[] = [
+  { href: "/onboarding/", label: "onboardingSetup", icon: "spark" },
   { href: "/team/", label: "team", icon: "users" },
   { href: "/settings/", label: "settings", icon: "settings" }
 ];
@@ -43,6 +45,7 @@ function routeTitle(path: string, t: (key: MessageKey) => string): string {
   if (normalized.startsWith("/team")) return t("teamTitle");
   if (normalized.startsWith("/settings")) return t("settingsTitle");
   if (normalized.startsWith("/assistant")) return t("assistantTitle");
+  if (normalized.startsWith("/onboarding")) return t("onboardingSetup");
   return t("dashboard");
 }
 
@@ -56,6 +59,15 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [searchText, setSearchText] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const currentTitle = routeTitle(pathname, t);
+  const [profile, setProfile] = useState<OnboardingProfile | null>(null);
+  useEffect(() => {
+    const load = () => setProfile(parseProfile(window.localStorage.getItem(ONBOARDING_STORAGE_KEY)));
+    load();
+    window.addEventListener(ONBOARDING_EVENT, load);
+    return () => window.removeEventListener(ONBOARDING_EVENT, load);
+  }, []);
+  const allowed = visibleHrefs(profile);
+  const filterNav = (items: NavItem[]) => allowed ? items.filter((item) => allowed.has(item.href)) : items;
   const allNav = useMemo(() => [...mainNav, ...workNav, ...adminNav, { href: "/assistant/", label: "assistant" as const, icon: "spark" as const }], []);
   const matches = allNav.filter((item) => t(item.label).toLocaleLowerCase(locale).includes(searchText.toLocaleLowerCase(locale)));
 
@@ -136,12 +148,12 @@ export function AppShell({ children }: { children: ReactNode }) {
           <span className="workspace-copy"><small>{t("workspace")}</small><strong>{t("workspaceName")}</strong></span>
           <Icon name="chevron" size={15} className={workspaceOpen ? "rotate-icon" : ""} />
         </button>
-        {workspaceOpen && <div className="workspace-menu"><button className="workspace-option"><span className="workspace-icon workspace-icon-light">س</span><span>{t("workspaceName")}</span><Icon name="check" size={15} /></button><button className="workspace-create" onClick={() => setWorkspaceOpen(false)}><Icon name="plus" size={15} />{t("workspaceCreate")}</button></div>}
+        {workspaceOpen && <div className="workspace-menu"><button className="workspace-option"><span className="workspace-icon workspace-icon-light">س</span><span>{t("workspaceName")}</span><Icon name="check" size={15} /></button><Link className="workspace-create" href="/onboarding/" onClick={() => setWorkspaceOpen(false)}><Icon name="plus" size={15} />{t("workspaceCreate")}</Link></div>}
 
         <nav aria-label={t("workspace")}>
-          {navGroup(locale === "ar" ? "مساحة العمل" : "WORKSPACE", mainNav)}
-          {navGroup(locale === "ar" ? "المتابعة" : "MANAGE", workNav)}
-          {navGroup(locale === "ar" ? "الإدارة" : "ADMINISTRATION", adminNav)}
+          {navGroup(locale === "ar" ? "مساحة العمل" : "WORKSPACE", filterNav(mainNav))}
+          {navGroup(locale === "ar" ? "المتابعة" : "MANAGE", filterNav(workNav))}
+          {navGroup(locale === "ar" ? "الإدارة" : "ADMINISTRATION", filterNav(adminNav))}
         </nav>
 
         <div className="sidebar-bottom">
