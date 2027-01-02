@@ -73,7 +73,7 @@ export function recommendedModules(sector: SectorId, country: CountryId): Module
 /** Nav hrefs visible for a saved profile; dashboard/onboarding/settings always visible. */
 export function visibleHrefs(profile: OnboardingProfile | null): Set<string> | null {
   if (!profile) return null;
-  const hrefs = new Set<string>(["/", "/onboarding/", "/settings/", "/assistant/", "/tasks/"]);
+  const hrefs = new Set<string>(["/", "/onboarding/", "/settings/", "/assistant/", "/tasks/", "/ai-studio/", "/marketplace/", "/partners/", "/pricing/"]);
   for (const moduleId of profile.modules) {
     const found = modules.find((m) => m.id === moduleId);
     if (found) hrefs.add(found.href);

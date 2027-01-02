@@ -21,9 +21,13 @@ const mainNav: NavItem[] = [
 ];
 const workNav: NavItem[] = [
   { href: "/tasks/", label: "tasks", icon: "check" },
-  { href: "/reports/", label: "reports", icon: "chart" }
+  { href: "/reports/", label: "reports", icon: "chart" },
+  { href: "/ai-studio/", label: "aiStudio", icon: "spark" },
+  { href: "/marketplace/", label: "marketplace", icon: "grid" }
 ];
 const adminNav: NavItem[] = [
+  { href: "/partners/", label: "partners", icon: "users" },
+  { href: "/pricing/", label: "pricing", icon: "trend" },
   { href: "/onboarding/", label: "onboardingSetup", icon: "spark" },
   { href: "/team/", label: "team", icon: "users" },
   { href: "/settings/", label: "settings", icon: "settings" }
@@ -45,6 +49,10 @@ function routeTitle(path: string, t: (key: MessageKey) => string): string {
   if (normalized.startsWith("/team")) return t("teamTitle");
   if (normalized.startsWith("/settings")) return t("settingsTitle");
   if (normalized.startsWith("/assistant")) return t("assistantTitle");
+  if (normalized.startsWith("/ai-studio")) return t("aiStudio");
+  if (normalized.startsWith("/marketplace")) return t("marketplace");
+  if (normalized.startsWith("/partners")) return t("partners");
+  if (normalized.startsWith("/pricing")) return t("pricing");
   if (normalized.startsWith("/onboarding")) return t("onboardingSetup");
   return t("dashboard");
 }

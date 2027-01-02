@@ -15,6 +15,12 @@ SANDI is a multi-tenant business and financial management platform designed to e
   AI office assistant UI, client health scores, synthetic cashflow/late-risk,
   duplicate/anomaly flags, reports explorer, local invoice workflow actions,
   and team/settings polish. All synthetic/local; no execution or ZATCA claim.
+- **AI ecosystem wave (frontend/product):** conversational setup draft,
+  synthetic document-intake draft, deeper draft-only AI command surfaces,
+  app marketplace/integrations catalog, partner/agent portal preview, and
+  pricing/plans preview. Original SANDI implementation informed only by
+  general market ideas; no competitor code/design/trademark, connected AI,
+  real OCR, checkout, partner agreement, backend, or ZATCA claim.
 - **Backend last (owner direction):** phases 5–6 (backend/database,
   auth/tenancy) come after the platform/product wave. The
   implementation-ready foundation remains in-repo under `backend/` (OpenAPI
