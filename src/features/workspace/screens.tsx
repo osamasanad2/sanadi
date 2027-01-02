@@ -11,6 +11,7 @@ import { formatDate, formatMoney, formatNumber, formatToday } from "@/i18n/forma
 import type { MessageKey } from "@/i18n/messages";
 import { AnomalyPanel, AssistantDrafts, CashflowPanel, ComplianceRadar, HealthScores, InvoiceWorkflow, MonthEndClose, ReportsExplorer, SettingsExtras, TeamPermissionsMatrix } from "@/features/platform/platform-wave";
 import { mappingMemoryKey, suggestColumnMapping } from "@/features/platform/insights";
+import { HANDLED_NOTIFICATIONS_KEY, acceptedOf, analyticsSeries, bucketTotal, dashboardNotifications, operationsQueues, parseHandled, percentChange, seriesTotals, type AnalyticsPeriod, type DashboardNotification, type NotificationCategory } from "@/features/dashboard/dashboard-logic";
 
 export type WorkspacePage =
   | "dashboard" | "clients" | "clientDetail" | "registrations" | "registrationNew"
@@ -118,18 +119,34 @@ function DashboardPage({ notify }: { notify: (message?: string) => void }) {
     const timer = window.setInterval(update, 60_000);
     return () => window.clearInterval(timer);
   }, []);
-  // Oldest day first in DOM. In RTL the row starts at the right, so time
-  // flows right-to-left; in LTR it flows left-to-right. Values sum to 842.
-  const chart = [
-    { day: locale === "ar" ? "الأحد" : "Sun", value: 86 },
-    { day: locale === "ar" ? "الإثنين" : "Mon", value: 124 },
-    { day: locale === "ar" ? "الثلاثاء" : "Tue", value: 98 },
-    { day: locale === "ar" ? "الأربعاء" : "Wed", value: 152 },
-    { day: locale === "ar" ? "الخميس" : "Thu", value: 112 },
-    { day: locale === "ar" ? "الجمعة" : "Fri", value: 178 },
-    { day: locale === "ar" ? "السبت" : "Sat", value: 92 }
-  ];
-  const chartMax = Math.max(...chart.map((item) => item.value));
+  const [period, setPeriod] = useState<AnalyticsPeriod>("week");
+  const [noticeTab, setNoticeTab] = useState<"all" | NotificationCategory>("all");
+  const [handled, setHandled] = useState<string[]>([]);
+  useEffect(() => {
+    queueMicrotask(() => setHandled(parseHandled(window.localStorage.getItem(HANDLED_NOTIFICATIONS_KEY))));
+  }, []);
+  const toggleHandled = (id: string) => {
+    setHandled((current) => {
+      const next = current.includes(id) ? current.filter((item) => item !== id) : [...current, id];
+      try { window.localStorage.setItem(HANDLED_NOTIFICATIONS_KEY, JSON.stringify(next)); } catch { /* storage unavailable */ }
+      return next;
+    });
+  };
+  const series = analyticsSeries(period);
+  const totals = seriesTotals(series.buckets);
+  const previousTotals = seriesTotals(series.previous);
+  const acceptedChange = percentChange(totals.accepted, previousTotals.accepted);
+  const chartMax = Math.max(...series.buckets.map((bucket) => bucketTotal(bucket)));
+  const notifications = dashboardNotifications();
+  const visibleNotifications = notifications.filter((item) => noticeTab === "all" || item.category === noticeTab);
+  const openNotifications = notifications.filter((item) => !handled.includes(item.id)).length;
+  const bucketLabel = (date: string) => {
+    const value = new Date(date);
+    if (period === "day") return value.toLocaleTimeString(locale === "ar" ? "ar-u-nu-latn" : "en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+    if (period === "year") return value.toLocaleDateString(locale === "ar" ? "ar-u-nu-latn" : "en-GB", { month: "short", timeZone: "UTC" });
+    return value.toLocaleDateString(locale === "ar" ? "ar-u-nu-latn" : "en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+  };
+  const bucketDate = (date: string) => new Date(date).toLocaleDateString(locale === "ar" ? "ar-u-nu-latn" : "en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
   return (
     <div className="page-stack">
@@ -154,18 +171,18 @@ function DashboardPage({ notify }: { notify: (message?: string) => void }) {
         <Metric title={locale === "ar" ? "تحتاج متابعة" : "Needs follow-up"} value={formatNumber(attentionInvoiceCount, locale)} change={locale === "ar" ? "مرفوضة + فاشلة" : "rejected + failed"} trend="flat" icon="clock" tone="gold" caption={locale === "ar" ? `${formatNumber(inProgressInvoiceCount, locale)} قيد التحقق أو الإرسال` : `${formatNumber(inProgressInvoiceCount, locale)} validating or pending`} />
       </section>
 
-      <details className="panel invoice-status-details">
+      <details className="panel invoice-status-details" open>
         <summary>
           <span><strong>{locale === "ar" ? "تفاصيل حالات الفواتير السعودية" : "Saudi invoice status details"}</strong><small>{locale === "ar" ? "بيانات اصطناعية — لا يوجد اتصال فعلي مع ZATCA" : "Synthetic data — no live ZATCA connection"}</small></span>
           <span className="status-total-check">{formatNumber(demoInvoiceTotal, locale)} = {locale === "ar" ? "مجموع الحالات السبع" : "sum of all seven states"}</span>
         </summary>
         <div className="invoice-status-grid" role="list" aria-label={locale === "ar" ? "عدد الفواتير حسب الحالة" : "Invoice count by status"}>
           {invoiceStatusOrder.map((status) => (
-            <div className="invoice-status-item" role="listitem" key={status}>
+            <Link className="invoice-status-item" role="listitem" key={status} href={`/invoices/?status=${status}`} aria-label={`${t(invoiceStatusKey(status))}: ${formatNumber(demoInvoiceStatusCounts[status], locale)}`}>
               <StatusPill label={t(invoiceStatusKey(status))} tone={toneForInvoice(status)} />
               <strong>{formatNumber(demoInvoiceStatusCounts[status], locale)}</strong>
-              <small>{((demoInvoiceStatusCounts[status] / demoInvoiceTotal) * 100).toFixed(1)}%</small>
-            </div>
+              <small>{((demoInvoiceStatusCounts[status] / demoInvoiceTotal) * 100).toFixed(1)}% · {locale === "ar" ? "عرض الفواتير" : "view invoices"}</small>
+            </Link>
           ))}
         </div>
       </details>
@@ -174,30 +191,85 @@ function DashboardPage({ notify }: { notify: (message?: string) => void }) {
         <section className="panel chart-panel">
           <div className="panel-heading">
             <div><div className="section-overline">{t("invoiceOverview")}</div><h2>{locale === "ar" ? "نشاط الفواتير" : "Invoice activity"}</h2></div>
-            <div className="panel-heading-tools"><span className="chart-legend"><i />{locale === "ar" ? "الفواتير المُعالجة" : "Processed invoices"}</span><button className="icon-button compact" aria-label={t("actions")}><Icon name="more" /></button></div>
+            <div className="panel-heading-tools">
+              <div className="period-switch" role="group" aria-label={locale === "ar" ? "فترة التحليل" : "Analytics period"}>
+                {(["day", "week", "month", "year"] as AnalyticsPeriod[]).map((item) => (
+                  <button key={item} type="button" className={period === item ? "period-active" : ""} aria-pressed={period === item} onClick={() => setPeriod(item)}>
+                    {locale === "ar" ? { day: "اليوم", week: "الأسبوع", month: "الشهر", year: "السنة" }[item] : { day: "Day", week: "Week", month: "Month", year: "Year" }[item]}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
-          <div className="chart-total"><strong>{formatNumber(842, locale)}</strong><span>{locale === "ar" ? "فاتورة خلال آخر 7 أيام" : "invoices over the last 7 days"}</span><span className="positive-change"><Icon name="trend" size={14} /> 12.4%</span></div>
-          <div className="bar-chart" role="img" aria-label={chart.map((item) => `${item.day}: ${formatNumber(item.value, locale)}`).join(locale === "ar" ? "، " : ", ")}>
-            {chart.map((item) => <div className="chart-column" key={item.day}><span className="chart-value">{formatNumber(item.value, locale)}</span><div className="bar-track"><span style={{ height: `${Math.round((item.value / chartMax) * 100)}%` }} /></div><small>{item.day}</small></div>)}
+          <div className="chart-legend-row" aria-label={locale === "ar" ? "مفتاح الرسم" : "Chart legend"}>
+            <span><i className="legend-cleared" />{t("cleared")} {formatNumber(totals.cleared, locale)}</span>
+            <span><i className="legend-reported" />{t("reported")} {formatNumber(totals.reported, locale)}</span>
+            <span><i className="legend-rejected" />{t("rejected")} {formatNumber(totals.rejected, locale)}</span>
           </div>
-          <div className="chart-direction"><span>{locale === "ar" ? "الأقدم: الأحد" : "Oldest: Sun"}</span><span aria-hidden="true">{locale === "ar" ? "← اتجاه الزمن" : "time →"}</span><span>{locale === "ar" ? "الأحدث: السبت" : "Newest: Sat"}</span></div>
+          <div className="chart-total"><strong>{formatNumber(totals.accepted, locale)}</strong><span>{locale === "ar" ? "فاتورة مقبولة (مخلّصة + مُبلّغ عنها)" : "accepted invoices (cleared + reported)"}</span>{acceptedChange !== null && <span className={acceptedChange >= 0 ? "positive-change" : "negative-change"}><Icon name="trend" size={14} /> {acceptedChange >= 0 ? "+" : ""}{acceptedChange.toFixed(1)}% {locale === "ar" ? "عن الفترة السابقة" : "vs previous period"}</span>}</div>
+          <div className="bar-chart analytics-chart">
+            {series.buckets.map((bucket) => {
+              const total = bucketTotal(bucket);
+              const tooltip = `${bucketDate(bucket.date)} — ${locale === "ar" ? "مقبولة" : "Accepted"} ${formatNumber(acceptedOf(bucket), locale)} (${t("cleared")} ${formatNumber(bucket.cleared, locale)} · ${t("reported")} ${formatNumber(bucket.reported, locale)}) · ${t("rejected")} ${formatNumber(bucket.rejected, locale)}`;
+              return (
+                <div className="chart-column" key={bucket.date}>
+                  <span className="chart-value">{formatNumber(total, locale)}</span>
+                  <button type="button" className="bar-track analytics-bar" title={tooltip} aria-label={tooltip}>
+                    <span className="bar-segment segment-rejected" style={{ height: `${(bucket.rejected / chartMax) * 100}%` }} />
+                    <span className="bar-segment segment-reported" style={{ height: `${(bucket.reported / chartMax) * 100}%` }} />
+                    <span className="bar-segment segment-cleared" style={{ height: `${(bucket.cleared / chartMax) * 100}%` }} />
+                    <span className="chart-tooltip" role="tooltip">{tooltip}</span>
+                  </button>
+                  <small>{bucketLabel(bucket.date)}</small>
+                </div>
+              );
+            })}
+          </div>
+          <div className="chart-direction"><span>{locale === "ar" ? "الأقدم" : "Oldest"}: {bucketLabel(series.buckets[0].date)}</span><span aria-hidden="true">{locale === "ar" ? "← اتجاه الزمن" : "time →"}</span><span>{locale === "ar" ? "الأحدث" : "Newest"}: {bucketLabel(series.buckets[series.buckets.length - 1].date)}</span></div>
         </section>
 
         <section className="panel alerts-panel" aria-labelledby="dashboard-alerts-title">
           <div className="panel-heading">
             <div><div className="section-overline">{locale === "ar" ? "مرتبة حسب الأولوية" : "SORTED BY PRIORITY"}</div><h2 id="dashboard-alerts-title">{locale === "ar" ? "تنبيهات تحتاج متابعة" : "Alerts needing follow-up"}</h2></div>
-            <span className="counter-badge" aria-label={locale === "ar" ? "5 تنبيهات" : "5 alerts"}>05</span>
+            <span className="counter-badge" aria-label={locale === "ar" ? `${openNotifications} تنبيهات مفتوحة` : `${openNotifications} open alerts`}>{String(openNotifications).padStart(2, "0")}</span>
+          </div>
+          <div className="notice-tabs" role="group" aria-label={locale === "ar" ? "تصنيف التنبيهات" : "Notification category"}>
+            {([["all", locale === "ar" ? "الكل" : "All"], ["invoices", locale === "ar" ? "الفواتير" : "Invoices"], ["registrations", locale === "ar" ? "التسجيلات والتفويضات" : "Registrations & authorizations"]] as const).map(([value, label]) => (
+              <button key={value} type="button" className={noticeTab === value ? "period-active" : ""} aria-pressed={noticeTab === value} onClick={() => setNoticeTab(value)}>{label}</button>
+            ))}
           </div>
           <div className="alert-list">
-            <AlertItem priority="critical" href="/invoices/" icon="receipt" tone="red" title={locale === "ar" ? `${formatNumber(attentionInvoiceCount, locale)} فاتورة مرفوضة أو فاشلة` : `${formatNumber(attentionInvoiceCount, locale)} rejected or failed invoices`} description={locale === "ar" ? "راجع السبب قبل إعادة المحاولة · بيانات تجريبية" : "Review the reason before retrying · demo data"} />
-            <AlertItem priority="high" href="/registrations/" icon="shield" tone="red" title={locale === "ar" ? "تفويض يحتاج تجديدًا" : "Authorization needs renewal"} description={locale === "ar" ? "نجد للتوريدات · متابعة التفويض قبل انتهائه" : "Najd Supplies · follow up before it expires"} />
-            <AlertItem priority="high" href="/registrations/" icon="calendar" tone="amber" title={locale === "ar" ? "تسجيل ضريبي ينتهي قريبًا" : "Tax registration expiring soon"} description={locale === "ar" ? "مؤسسة السهل للتجارة · خلال 12 يومًا" : "Al-Sahl Trading · in 12 days"} />
-            <AlertItem priority="medium" href="/registrations/" icon="file" tone="amber" title={locale === "ar" ? "مستند تسجيل ناقص" : "Registration document missing"} description={locale === "ar" ? "أفق للاستشارات · مطلوب للمراجعة" : "Ofuq Consulting · needed for review"} />
-            <AlertItem priority="medium" href="/invoices/" icon="clock" tone="blue" title={locale === "ar" ? `${formatNumber(inProgressInvoiceCount, locale)} فاتورة قيد التحقق أو بانتظار الإرسال` : `${formatNumber(inProgressInvoiceCount, locale)} validating or pending submission`} description={locale === "ar" ? "حالات محلية تجريبية — ليست ردًا من ZATCA" : "Local demo states — not a ZATCA response"} />
+            {visibleNotifications.map((item) => (
+              <AlertItem key={item.id} item={item} handled={handled.includes(item.id)} onToggleHandled={() => toggleHandled(item.id)} />
+            ))}
+            {!visibleNotifications.length && <p className="alert-empty">{locale === "ar" ? "لا تنبيهات في هذا التصنيف." : "No alerts in this category."}</p>}
           </div>
           <Link className="panel-text-link" href="/tasks/">{t("reviewTasks")}<Icon name="arrow" size={14} /></Link>
         </section>
       </div>
+
+      <section className="panel operations-panel" aria-labelledby="operations-title">
+        <div className="panel-heading">
+          <div><div className="section-overline">{locale === "ar" ? "مركز عمليات سندي" : "SANDI OPERATIONS CENTER"}</div><h2 id="operations-title">{locale === "ar" ? "كل ما يحتاج تدخلًا في مكان واحد" : "Everything needing intervention, in one place"}</h2></div>
+          <StatusPill label={t("demoData")} tone="info" dot={false} />
+        </div>
+        <div className="operations-grid">
+          {operationsQueues().map((queue) => (
+            <Link key={queue.id} className="operations-queue" href={queue.href}>
+              <span className="operations-icon"><Icon name={queue.icon} size={17} /></span>
+              <strong>{formatNumber(queue.count, locale)}</strong>
+              <span className="operations-label">{locale === "ar" ? queue.labelAr : queue.labelEn}</span>
+              <small>{locale === "ar" ? queue.detailAr : queue.detailEn}</small>
+            </Link>
+          ))}
+          <div className="operations-queue operations-ai">
+            <span className="operations-icon"><Icon name="spark" size={17} /></span>
+            <span className="operations-label">{locale === "ar" ? "توصيات ذكاء اصطناعي" : "AI recommendations"}</span>
+            <small>{locale === "ar" ? "قريبًا — مسودات توصية للمراجعة البشرية فقط، المساعد غير متصل حاليًا ولا ينفّذ شيئًا." : "Coming soon — draft recommendations for human review only; the assistant is disconnected and executes nothing."}</small>
+            <span className="coming-soon-badge">{locale === "ar" ? "قريبًا" : "Coming soon"}</span>
+          </div>
+        </div>
+      </section>
 
       <div className="wave-grid"><ComplianceRadar compact /><MonthEndClose /></div>
 
@@ -235,10 +307,24 @@ function Metric({ title, value, change, trend, icon, tone, caption }: { title: s
   return <div className="metric-panel"><div className={`metric-icon metric-${tone}`}><Icon name={icon} size={19} /></div><div className="metric-content"><div className="metric-label">{title}</div><div className="metric-value">{value}<span className={`metric-change ${trend === "up" ? "change-up" : "change-flat"}`}>{trend === "up" && <Icon name="trend" size={12} />}{change}</span></div><div className="metric-caption">{caption}</div></div><span className="metric-spark" aria-hidden="true"><i /><i /><i /><i /><i /></span></div>;
 }
 
-function AlertItem({ icon, tone, title, description, href, priority }: { icon: "calendar" | "file" | "receipt" | "shield" | "clock"; tone: "amber" | "red" | "blue"; title: string; description: string; href: string; priority: "critical" | "high" | "medium" }) {
+function AlertItem({ item, handled, onToggleHandled }: { item: DashboardNotification; handled: boolean; onToggleHandled: () => void }) {
   const { locale } = useLocale();
-  const priorityLabel = priority === "critical" ? (locale === "ar" ? "حرجة" : "Critical") : priority === "high" ? (locale === "ar" ? "عالية" : "High") : (locale === "ar" ? "متوسطة" : "Medium");
-  return <Link className={`alert-item alert-priority-${priority}`} href={href} aria-label={`${priorityLabel}: ${title}. ${description}`}><span className={`alert-icon alert-${tone}`}><Icon name={icon} size={16} /></span><span className="alert-copy"><strong>{title}</strong><small>{description}</small></span><span className={`priority-label priority-label-${priority}`}>{priorityLabel}</span><Icon name="chevron" className="alert-chevron" size={15} /></Link>;
+  const priorityLabel = item.priority === "critical" ? (locale === "ar" ? "حرجة" : "Critical") : item.priority === "high" ? (locale === "ar" ? "عالية" : "High") : (locale === "ar" ? "متوسطة" : "Medium");
+  const title = locale === "ar" ? item.titleAr : item.titleEn;
+  const description = locale === "ar" ? item.detailAr : item.detailEn;
+  return (
+    <div className={`alert-item alert-priority-${item.priority} ${handled ? "alert-handled" : ""}`}>
+      <Link className="alert-main" href={item.href} aria-label={`${priorityLabel}: ${title}. ${description}`}>
+        <span className={`alert-icon alert-${item.tone}`}><Icon name={item.icon} size={16} /></span>
+        <span className="alert-copy"><strong>{title}</strong><small>{description}</small></span>
+        <span className={`priority-label priority-label-${item.priority}`}>{priorityLabel}</span>
+        <Icon name="chevron" className="alert-chevron" size={15} />
+      </Link>
+      <button type="button" className="alert-handled-button" aria-pressed={handled} onClick={onToggleHandled}>
+        <Icon name="check" size={13} />{handled ? (locale === "ar" ? "تمت المعالجة" : "Handled") : (locale === "ar" ? "وضع كمُعالج" : "Mark handled")}
+      </button>
+    </div>
+  );
 }
 
 function ActivityItem({ color, title, detail, time }: { color: "teal" | "blue" | "gold"; title: string; detail: string; time: string }) {
@@ -546,6 +632,12 @@ function InvoicesPage() {
   const { locale, t } = useLocale();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
+  useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get("status");
+    if (requested && (invoiceStatusOrder as string[]).includes(requested)) {
+      queueMicrotask(() => setStatus(requested));
+    }
+  }, []);
   const visible = useMemo(() => demoInvoices.filter((invoice) => {
     const client = demoClients.find((item) => item.id === invoice.clientId) ?? demoClients[0];
     return `${invoice.number} ${getClientName(client, locale)}`.toLowerCase().includes(query.toLowerCase()) && (status === "all" || invoice.status === status);

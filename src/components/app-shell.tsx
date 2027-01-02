@@ -10,25 +10,25 @@ import { Avatar } from "@/components/ui";
 import { BrandMark } from "@/components/brand-mark";
 import { ONBOARDING_EVENT, ONBOARDING_STORAGE_KEY, parseProfile, visibleHrefs, type OnboardingProfile } from "@/features/onboarding/onboarding-logic";
 
-type NavItem = { href: string; label: MessageKey; icon: IconName };
+type NavItem = { href: string; label: MessageKey; icon: IconName; comingSoon?: boolean };
 const mainNav: NavItem[] = [
   { href: "/", label: "dashboard", icon: "grid" },
   { href: "/clients/", label: "clients", icon: "building" },
   { href: "/registrations/", label: "registrations", icon: "shield" },
   { href: "/invoices/", label: "invoices", icon: "receipt" },
   { href: "/imports/", label: "imports", icon: "upload" },
-  { href: "/integrations/", label: "integrations", icon: "plug" }
+  { href: "/integrations/", comingSoon: true, label: "integrations", icon: "plug" }
 ];
 const workNav: NavItem[] = [
   { href: "/tasks/", label: "tasks", icon: "check" },
   { href: "/reports/", label: "reports", icon: "chart" },
   { href: "/sectors/", label: "sectorModules", icon: "grid" },
   { href: "/ai-studio/", label: "aiStudio", icon: "spark" },
-  { href: "/marketplace/", label: "marketplace", icon: "grid" }
+  { href: "/marketplace/", comingSoon: true, label: "marketplace", icon: "grid" }
 ];
 const adminNav: NavItem[] = [
-  { href: "/partners/", label: "partners", icon: "users" },
-  { href: "/pricing/", label: "pricing", icon: "trend" },
+  { href: "/partners/", comingSoon: true, label: "partners", icon: "users" },
+  { href: "/pricing/", comingSoon: true, label: "pricing", icon: "trend" },
   { href: "/onboarding/", label: "onboardingSetup", icon: "spark" },
   { href: "/team/", label: "team", icon: "users" },
   { href: "/settings/", label: "settings", icon: "settings" }
@@ -70,6 +70,16 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const currentTitle = routeTitle(pathname, t);
   const [profile, setProfile] = useState<OnboardingProfile | null>(null);
+  const [collapsed, setCollapsed] = useState(false);
+  useEffect(() => {
+    queueMicrotask(() => setCollapsed(window.localStorage.getItem("sandi-sidebar-collapsed") === "1"));
+  }, []);
+  const toggleCollapsed = () => {
+    setCollapsed((current) => {
+      try { window.localStorage.setItem("sandi-sidebar-collapsed", current ? "0" : "1"); } catch { /* storage unavailable */ }
+      return !current;
+    });
+  };
   useEffect(() => {
     const load = () => setProfile(parseProfile(window.localStorage.getItem(ONBOARDING_STORAGE_KEY)));
     load();
@@ -93,9 +103,12 @@ export function AppShell({ children }: { children: ReactNode }) {
             onClick={() => setMobileNavOpen(false)}
             className={`nav-link ${active ? "nav-link-active" : ""}`}
             aria-current={active ? "page" : undefined}
+            title={collapsed ? t(item.label) : undefined}
+            aria-label={collapsed ? t(item.label) : undefined}
           >
             <Icon name={item.icon} size={18} />
-            <span>{t(item.label)}</span>
+            <span className="nav-label">{t(item.label)}</span>
+            {item.comingSoon && <span className="coming-soon-badge">{locale === "ar" ? "قريبًا" : "Soon"}</span>}
             {item.label === "tasks" && <span className="nav-count">4</span>}
           </Link>
         );
@@ -138,7 +151,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   ];
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${collapsed ? "shell-collapsed" : ""}`}>
       <a className="skip-link" href="#main-content">{locale === "ar" ? "تخطَّ إلى المحتوى" : "Skip to content"}</a>
       {mobileNavOpen && <button className="nav-scrim" aria-label={t("closeMenu")} onClick={() => setMobileNavOpen(false)} />}
       <aside className={`sidebar ${mobileNavOpen ? "sidebar-open" : ""}`}>
@@ -151,6 +164,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               : <><strong>SANDI</strong><small>Business &amp; accounting platform</small></>}</span>
           </Link>
           <button className="icon-button sidebar-close" onClick={() => setMobileNavOpen(false)} aria-label={t("closeMenu")}><Icon name="close" /></button>
+          <button className="icon-button sidebar-collapse" onClick={toggleCollapsed} aria-expanded={!collapsed} aria-label={collapsed ? (locale === "ar" ? "توسيع القائمة الجانبية" : "Expand sidebar") : (locale === "ar" ? "طي القائمة الجانبية" : "Collapse sidebar")}><Icon name="chevron" size={16} className="collapse-chevron" /></button>
         </div>
 
         <button className="workspace-switcher" onClick={() => setWorkspaceOpen(!workspaceOpen)} aria-expanded={workspaceOpen}>
